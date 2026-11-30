@@ -11,10 +11,10 @@ Talk to the user in their language (Korean if they write Korean). Keep StarRocks
 names, SQL and session variables in their original form.
 
 Reference files (read only what the input needs):
-- `${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/references/explain.md` — reading EXPLAIN / EXPLAIN VERBOSE / COSTS
-- `${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/references/profile.md` — reading EXPLAIN ANALYZE and get_query_profile, metric meanings
-- `${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/references/diagnosis.md` — symptom → cause → fix playbook (always read before writing fixes)
-- Digest script: `${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/scripts/sr_digest.py`
+- `${CLAUDE_SKILL_DIR}/references/explain.md` — reading EXPLAIN / EXPLAIN VERBOSE / COSTS
+- `${CLAUDE_SKILL_DIR}/references/profile.md` — reading EXPLAIN ANALYZE and get_query_profile, metric meanings
+- `${CLAUDE_SKILL_DIR}/references/diagnosis.md` — symptom → cause → fix playbook (always read before writing fixes)
+- Digest script: `${CLAUDE_SKILL_DIR}/scripts/sr_digest.py`
 
 ## 1. Get the text
 
@@ -55,8 +55,8 @@ versions, so say so if something expected is missing rather than assuming.
 ## 3. Digest large inputs
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/scripts/sr_digest.py" <file>        # auto-detects kind
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/analyze-plan/scripts/sr_digest.py" --kind profile --top 15 <file>
+python3 "${CLAUDE_SKILL_DIR}/scripts/sr_digest.py" <file>        # auto-detects kind
+python3 "${CLAUDE_SKILL_DIR}/scripts/sr_digest.py" --kind profile --top 15 <file>
 ```
 
 The digest ranks operators/nodes by time, summarises scans, joins, aggregations, exchanges and
