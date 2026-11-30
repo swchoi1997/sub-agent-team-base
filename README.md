@@ -49,6 +49,36 @@ cp -r ~/claude-plugins/starrocks-plugin/skills/analyze-plan ~/.claude/skills/
 claude --plugin-dir ~/claude-plugins/starrocks-plugin
 ```
 
+## Windows에서 설치
+
+플러그인 폴더는 **아무 곳에나** 둬도 됩니다(권장: `C:\Users\<사용자>\claude-plugins\starrocks-plugin`).
+Claude Code 설정 폴더는 `C:\Users\<사용자>\.claude` 입니다(`%USERPROFILE%\.claude`).
+
+1. zip을 `C:\Users\<사용자>\claude-plugins\` 에 압축 해제
+   → `C:\Users\<사용자>\claude-plugins\starrocks-plugin\.claude-plugin\plugin.json` 이 보이면 정상
+   (GitHub zip이면 폴더 이름이 `sub-agent-team-base-starrocks-plugin` — 이름을 `starrocks-plugin`으로 바꾸거나 그 경로 사용)
+2. 아래 중 하나
+
+**방법 1 (권장)** — Claude Code 안에서, 경로는 슬래시(`/`)로:
+```
+/plugin marketplace add C:/Users/<사용자>/claude-plugins/starrocks-plugin
+/plugin install starrocks@starrocks-local
+```
+
+**방법 2** — 스킬 폴더만 복사 (PowerShell):
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.claude\skills" | Out-Null
+Copy-Item -Recurse "$env:USERPROFILE\claude-plugins\starrocks-plugin\skills\analyze-plan" "$env:USERPROFILE\.claude\skills\"
+```
+→ 최종 위치: `C:\Users\<사용자>\.claude\skills\analyze-plan\SKILL.md`
+
+**방법 3** — `claude --plugin-dir "C:/Users/<사용자>/claude-plugins/starrocks-plugin"`
+
+Windows 참고:
+- Python: `python3`가 없거나 Microsoft Store가 뜨면 스킬이 `py -3` / `python`으로 대신 실행합니다. Python이 아예 없으면 스크립트 없이 원문을 읽어 분석합니다.
+- PowerShell에서 `mysql ... > plan.txt`로 저장하면 UTF-16 파일이 되는데, 그대로 읽을 수 있습니다(UTF-8 / cp949도 지원).
+- 파일 경로는 `"C:/Users/me/plan.txt"`처럼 따옴표 + 슬래시로 주면 가장 안전합니다.
+
 ## 사용법
 
 ```
