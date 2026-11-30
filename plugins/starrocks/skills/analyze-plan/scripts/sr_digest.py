@@ -832,17 +832,40 @@ def digest_analyze(text, top):
 
 # --------------------------------------------------------------------------
 
+def decode_bytes(data):
+    """Decode file bytes: BOM-aware (PowerShell '>' writes UTF-16), then UTF-8, then cp949."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        return data[3:].decode("utf-8", errors="replace")
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    if len(data) >= 4 and data[1:2] == b"\x00" and data[3:4] == b"\x00":
+        return data.decode("utf-16-le", errors="replace")  # UTF-16LE without BOM
+    for enc in ("utf-8", "cp949"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            pass
+    return data.decode("utf-8", errors="replace")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file", nargs="?", default="-")
     ap.add_argument("--kind", choices=("auto", "explain", "verbose", "analyze", "profile"), default="auto")
     ap.add_argument("--top", type=int, default=10)
     args = ap.parse_args(argv)
+    # Windows consoles/pipes may default to cp949 etc.; always emit UTF-8
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if args.file == "-":
-        raw = sys.stdin.read()
+        data = sys.stdin.buffer.read()
     else:
-        with open(args.file, encoding="utf-8", errors="replace") as fh:
-            raw = fh.read()
+        with open(args.file, "rb") as fh:
+            data = fh.read()
+    raw = decode_bytes(data)
     text = normalize(raw)
     kind = detect_kind(text) if args.kind == "auto" else args.kind
     if kind == "profile":

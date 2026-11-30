@@ -59,6 +59,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/sr_digest.py" <file>        # auto-detects 
 python3 "${CLAUDE_SKILL_DIR}/scripts/sr_digest.py" --kind profile --top 15 <file>
 ```
 
+Python: use `python3`; if it is missing or opens the Microsoft Store (Windows), use `py -3` or
+`python` instead (check with `--version`). Input files may be UTF-8, UTF-16 (PowerShell `>`) or cp949;
+the script handles all of them. On Windows, quote paths (`"C:/Users/me/plan.txt"`, forward slashes).
+
 The digest ranks operators/nodes by time, summarises scans, joins, aggregations, exchanges and
 pipelines, and prints heuristic **Flags**. Flags are leads, not conclusions: confirm each one against
 the raw text (grep the operator by `plan_node_id`) before reporting it. If the digest finds no

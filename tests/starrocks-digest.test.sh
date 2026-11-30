@@ -59,6 +59,17 @@ for v in escaped bordered; do
   if printf '%s' "$out" | grep -q "BIG-BROADCAST: node 3"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $v profile not parsed"; fi
 done
 
+# Windows: UTF-16 (PowerShell '>') with CRLF, cp949 file, cp949 console
+python3 - "$FX" "$tmp" <<'PY'
+import sys
+fx, out = sys.argv[1], sys.argv[2]
+src = open(fx + "/profile.txt", encoding="utf-8").read()
+open(out + "/u16.txt", "w", encoding="utf-16").write(src.replace("\n", "\r\n"))
+open(out + "/cp949.txt", "wb").write(("-- 한글 주석\n" + open(fx + "/explain.txt", encoding="utf-8").read()).encode("cp949"))
+PY
+if PYTHONIOENCODING=cp949 python3 "$DIGEST" "$tmp/u16.txt" 2>&1 | grep -q "BIG-BROADCAST: node 3"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL utf-16 profile"; fi
+if PYTHONIOENCODING=cp949 python3 "$DIGEST" "$tmp/cp949.txt" 2>&1 | grep -q "NO-PARTITION-PRUNING"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL cp949 explain"; fi
+
 # stdin + unknown input
 if python3 "$DIGEST" < "$FX/explain.txt" 2>&1 | grep -q "kind=explain"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL stdin"; fi
 if echo "hello" | python3 "$DIGEST" >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL unknown input should exit non-zero"; else pass=$((pass+1)); fi
