@@ -1,0 +1,69 @@
+PLAN FRAGMENT 0(F00)
+  Output Exprs:1: v1 | 7: count
+  Input Partition: UNPARTITIONED
+  RESULT SINK
+
+  5:EXCHANGE
+     distribution type: GATHER
+     cardinality: 1000
+
+PLAN FRAGMENT 1(F02)
+  Input Partition: HASH_PARTITIONED: 1: v1
+  OutPut Partition: UNPARTITIONED
+  OutPut Exchange Id: 05
+
+  4:AGGREGATE (update finalize)
+  |  aggregate: count[(*); args: ; result: BIGINT; args nullable: false; result nullable: false]
+  |  group by: [1: v1, BIGINT, true]
+  |  cardinality: 1000
+  |
+  3:HASH JOIN
+  |  join op: INNER JOIN (PARTITIONED)
+  |  equal join conjunct: [1: v1, BIGINT, true] = [4: v4, BIGINT, true]
+  |  build runtime filters:
+  |  - filter_id = 0, build_expr = (4: v4), remote = true
+  |  output columns: 1
+  |  cardinality: 25000000
+  |
+  |----2:EXCHANGE
+  |       distribution type: SHUFFLE
+  |       partition exprs: [4: v4, BIGINT, true]
+  |       cardinality: 50000000
+  |
+  0:EXCHANGE
+     distribution type: SHUFFLE
+     partition exprs: [1: v1, BIGINT, true]
+     cardinality: 1000000
+
+PLAN FRAGMENT 2(F01)
+  Output Exprs:4: v4
+  Input Partition: RANDOM
+  OutPut Partition: HASH_PARTITIONED: 4: v4
+  OutPut Exchange Id: 02
+
+  1:OlapScanNode
+     table: t1, rollup: t1
+     preAggregation: off. Reason: Has can not pre-aggregation Column
+     partitionsRatio=1/1, tabletsRatio=32/32
+     tabletList=20001,20002
+     actualRows=50000000, avgRowSize=8.0
+     cardinality: 50000000
+     column statistics: 
+     * v4-->[-Infinity, Infinity, 0.0, 8.0, 50000000.0] UNKNOWN
+
+PLAN FRAGMENT 3(F03)
+  Output Exprs:1: v1
+  Input Partition: RANDOM
+  OutPut Partition: HASH_PARTITIONED: 1: v1
+  OutPut Exchange Id: 00
+
+  6:OlapScanNode
+     table: t0, rollup: t0
+     preAggregation: on
+     Predicates: [2: v2, BIGINT, true] > 10
+     partitionsRatio=3/30, tabletsRatio=24/24
+     tabletList=20101,20102
+     actualRows=3000000, avgRowSize=16.0
+     cardinality: 1000000
+     probe runtime filters:
+     - filter_id = 0, probe_expr = (1: v1)

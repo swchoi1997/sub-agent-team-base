@@ -1,0 +1,79 @@
+PLAN FRAGMENT 0
+ OUTPUT EXPRS:2: o_custkey | 12: sum
+  PARTITION: UNPARTITIONED
+
+  RESULT SINK
+
+  9:MERGING-EXCHANGE
+
+PLAN FRAGMENT 1
+ OUTPUT EXPRS:
+  PARTITION: HASH_PARTITIONED: 2: o_custkey
+
+  STREAM DATA SINK
+    EXCHANGE ID: 09
+    UNPARTITIONED
+
+  8:TOP-N
+  |  order by: <slot 12> 12: sum DESC
+  |  offset: 0
+  |  limit: 100
+  |
+  7:AGGREGATE (merge finalize)
+  |  output: sum(12: sum)
+  |  group by: 2: o_custkey
+  |
+  6:EXCHANGE
+
+PLAN FRAGMENT 2
+ OUTPUT EXPRS:
+  PARTITION: RANDOM
+
+  STREAM DATA SINK
+    EXCHANGE ID: 06
+    HASH_PARTITIONED: 2: o_custkey
+
+  5:AGGREGATE (update serialize)
+  |  STREAMING
+  |  output: sum(11: l_extendedprice)
+  |  group by: 2: o_custkey
+  |
+  4:Project
+  |  <slot 2> : 2: o_custkey
+  |  <slot 11> : 11: l_extendedprice
+  |
+  3:HASH JOIN
+  |  join op: INNER JOIN (BROADCAST)
+  |  colocate: false, reason: 
+  |  equal join conjunct: 10: l_orderkey = 1: o_orderkey
+  |
+  |----2:EXCHANGE
+  |
+  0:OlapScanNode
+     TABLE: lineitem
+     PREAGGREGATION: ON
+     partitions=24/24
+     rollup: lineitem
+     tabletRatio=192/192
+     tabletList=10101,10102,10103
+     cardinality=600037902
+     avgRowSize=16.0
+
+PLAN FRAGMENT 3
+ OUTPUT EXPRS:
+  PARTITION: RANDOM
+
+  STREAM DATA SINK
+    EXCHANGE ID: 02
+    UNPARTITIONED
+
+  1:OlapScanNode
+     TABLE: orders
+     PREAGGREGATION: ON
+     PREDICATES: 5: o_orderdate >= '1995-01-01', 5: o_orderdate < '1996-01-01'
+     partitions=1/12
+     rollup: orders
+     tabletRatio=16/16
+     tabletList=10201,10202
+     cardinality=1
+     avgRowSize=12.0

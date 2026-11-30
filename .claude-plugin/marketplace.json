@@ -13,7 +13,27 @@
       "description": "Run a project like a company: one request -> planning -> human review -> per-feature dev and QA loop -> report.",
       "version": "0.1.0",
       "category": "productivity",
-      "keywords": ["subagents", "orchestration", "planning", "qa", "workflow"]
+      "keywords": [
+        "subagents",
+        "orchestration",
+        "planning",
+        "qa",
+        "workflow"
+      ]
+    },
+    {
+      "name": "starrocks",
+      "source": "./plugins/starrocks",
+      "description": "Analyze StarRocks EXPLAIN / EXPLAIN VERBOSE / EXPLAIN ANALYZE / get_query_profile output: bottlenecks with evidence and ranked fixes.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": [
+        "starrocks",
+        "query-plan",
+        "explain",
+        "query-profile",
+        "performance"
+      ]
     }
   ]
 }

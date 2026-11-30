@@ -56,7 +56,8 @@ Claude Code 서브에이전트로 "AI 회사"를 꾸려 프로젝트를 진행�
 | `plugins/company/vendor/` | 복사한 외부 스킬 (superpowers, anthropics/skills, marketingskills — 출처·라이선스는 `vendor/README.md`) |
 | `docs/design.md` | 설계 문서 |
 | `examples/` | 파일럿 안내 |
-| `tests/` | db-guard 훅 테스트 (`bash tests/db-guard.test.sh`) |
+| `tests/` | db-guard 훅 테스트 (`bash tests/db-guard.test.sh`), starrocks 요약 스크립트 테스트 |
+| `plugins/starrocks/` | StarRocks 실행 계획 분석 플러그인 (아래 참고) |
 
 ## 개발
 
@@ -65,6 +66,31 @@ claude plugin validate .                 # 마켓플레이스·플러그인 검�
 bash tests/db-guard.test.sh              # 훅 테스트
 claude --plugin-dir ./plugins/company    # 설치 없이 로컬 플러그인으로 실행
 ```
+
+---
+
+# `starrocks` 플러그인 — 쿼리 실행 계획 분석
+
+StarRocks의 실행 계획·프로파일을 붙여 넣거나 파일/쿼리 ID를 주면, 병목을 수치 근거와 함께 짚고
+우선순위가 매겨진 개선안(SQL 재작성, 통계, 힌트, 세션 변수, 테이블 설계)을 제시합니다.
+
+```
+/plugin install starrocks --marketplace swchoi1997/sub-agent-team-base
+/starrocks:analyze-plan profile.txt        # 파일 경로, query_id, SQL 또는 출력 붙여넣기
+```
+
+| 입력 | 쿼리 실행 여부 | 주로 보는 것 |
+|---|---|---|
+| `EXPLAIN` | 안 함 | 플랜 모양, 파티션·태블릿 프루닝, 조인 분산 방식 |
+| `EXPLAIN VERBOSE` / `EXPLAIN COSTS` | 안 함 | 추정 행 수, 통계 누락, 런타임 필터 |
+| `EXPLAIN ANALYZE` / `ANALYZE PROFILE FROM` | 함 / 안 함 | 노드별 시간 비중, 추정 vs 실제 행 수, 메모리 |
+| `SELECT get_query_profile('<id>')` | 안 함 | 오퍼레이터별 상세 지표, 스큐, IO, 네트워크, 스케줄링 |
+
+- SQL만 주면 `EXPLAIN`류는 직접 실행할 수 있고, 쿼리를 실제로 돌리는 `EXPLAIN ANALYZE`는 먼저 묻습니다. DML/DDL은 실행하지 않습니다.
+- 긴 프로파일은 `scripts/sr_digest.py`(표준 라이브러리만 사용)로 요약한 뒤 분석합니다:
+  `python3 plugins/starrocks/skills/analyze-plan/scripts/sr_digest.py <file>`
+- 프로파일 받기: `mysql -h <fe> -P 9030 -u <user> -p -N -r -e "SELECT get_query_profile('<id>')" > profile.txt`
+- 테스트: `bash tests/starrocks-digest.test.sh`
 
 ## 라이선스
 
