@@ -1,0 +1,60 @@
+Summary
+    QueryId: 4e8e7e77-9e3b-11ee-8c2b-0242ac110002
+    Version: 3.2.6-2585333
+    State: Finished
+    TotalTime: 6s512ms
+        ExecutionTime: 6s450ms [Scan: 4s980ms (77.21%), Network: 120.3ms (1.87%), ResultDeliverTime: 0ns (0.00%), ScheduleTime: 61.2ms (0.95%)]
+        CollectProfileTime: 12ms
+        FrontendProfileMergeTime: 8.1ms
+    QueryPeakMemoryUsage: 1.832 GB, QueryAllocatedMemoryUsage: 9.120 GB
+    Top Most Time-consuming Nodes:
+        1. OLAP_SCAN (id=0) : 4s980ms (76.40%)
+        2. HASH_JOIN (id=3) : 980.4ms (15.04%)
+        3. AGGREGATE (update serialize) (id=5) : 310.2ms (4.76%)
+    Top Most Memory-consuming Nodes:
+        1. HASH_JOIN (id=3) : 1.201 GB
+        2. AGGREGATE (update serialize) (id=5) : 402.000 MB
+    NonDefaultVariables:
+        enable_profile: false -> true
+        pipeline_dop: 0 -> 8
+Fragment 0
+│   BackendNum: 1
+│   InstancePeakMemoryUsage: 2.1 MB, InstanceAllocatedMemoryUsage: 3.4 MB
+│   PrepareTime: 1.2ms
+└──RESULT_SINK
+   │   TotalTime: 20.1us (0.00%) [CPUTime: 20.1us]
+   │   OutputRows: 100
+   └──MERGING_EXCHANGE (id=9) 
+          Estimates: [row: 100, cpu: ?, memory: ?, network: ?, cost: 2.1E10]
+          TotalTime: 2.1ms (0.03%) [CPUTime: 1.1ms, NetworkTime: 1.0ms]
+          OutputRows: 100
+          PeakMemory: 1.1 MB, AllocatedMemory: 2.0 MB
+Fragment 2
+│   BackendNum: 3
+│   InstancePeakMemoryUsage: 1.6 GB, InstanceAllocatedMemoryUsage: 8.1 GB
+│   PrepareTime: 4.3ms
+└──EXCHANGE_SINK (id=6)
+   │   Partition: HASH_PARTITIONED
+   │   TotalTime: 80.2ms (1.23%) [CPUTime: 60.0ms, NetworkTime: 20.2ms]
+   │   OutputRows: 12.300M (12300000)
+   └──AGGREGATE (update serialize) (id=5) 
+      │   Estimates: [row: 1500000, cpu: ?, memory: ?, network: ?, cost: 1.9E10]
+      │   TotalTime: 310.2ms (4.76%) [CPUTime: 310.2ms]
+      │   OutputRows: 12.300M (12300000)
+      │   PeakMemory: 402.000 MB, AllocatedMemory: 1.1 GB
+      └──HASH_JOIN (id=3) [BROADCAST, INNER JOIN]
+         │   Estimates: [row: 15000000, cpu: ?, memory: ?, network: ?, cost: 1.5E10]
+         │   TotalTime: 980.4ms (15.04%) [CPUTime: 980.4ms]
+         │   OutputRows: 14.800M (14800000)
+         │   PeakMemory: 1.201 GB, AllocatedMemory: 3.2 GB
+         ├──<PROBE> OLAP_SCAN (id=0) 
+         │      Estimates: [row: 600037902, cpu: ?, memory: ?, network: ?, cost: 9.6E9]
+         │      TotalTime: 4s980ms (76.40%) [CPUTime: 1s200ms, ScanTime: 3s780ms]
+         │      OutputRows: 600.038M (600037902)
+         │      PeakMemory: 120.0 MB, AllocatedMemory: 2.0 GB
+         │      Table: lineitem
+         └──<BUILD> EXCHANGE (id=2) [BROADCAST]
+                Estimates: [row: 1, cpu: ?, memory: ?, network: ?, cost: 1.0]
+                TotalTime: 60.1ms (0.92%) [CPUTime: 40.1ms, NetworkTime: 20.0ms]
+                OutputRows: 2.270M (2270000)
+                PeakMemory: 80.0 MB, AllocatedMemory: 120.0 MB

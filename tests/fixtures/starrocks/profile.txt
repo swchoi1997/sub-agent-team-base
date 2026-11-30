@@ -1,0 +1,229 @@
+Query:
+  Summary:
+     - Query ID: 4e8e7e77-9e3b-11ee-8c2b-0242ac110002
+     - Start Time: 2026-11-30 10:12:01
+     - End Time: 2026-11-30 10:12:08
+     - Total: 6s512ms
+     - Query Type: Query
+     - Query State: Finished
+     - StarRocks Version: 3.2.6-2585333
+     - User: analyst
+     - Default Db: tpch
+     - Sql Statement: select o_custkey, sum(l_extendedprice) from lineitem join orders on l_orderkey = o_orderkey where o_orderdate >= '1995-01-01' and o_orderdate < '1996-01-01' group by o_custkey order by 2 desc limit 100
+     - Variables: parallel_fragment_exec_instance_num=1,max_parallel_scan_instance_num=-1,pipeline_dop=0
+     - NonDefaultSessionVariables: {"enable_profile":{"defaultValue":false,"actualValue":true}}
+     - Collect Profile Time: 12ms
+     - IsProfileAsync: true
+  Planner:
+     - -- Parser[1] 0
+     - -- Total[1] 21ms
+  Execution:
+     - Topology: {"rootId":9,"nodes":[{"id":9,"name":"MERGING_EXCHANGE","properties":{"sinkIds":[],"displayMem":false},"children":[8]},{"id":8,"name":"TOP_N","properties":{"sinkIds":[9],"displayMem":true},"children":[7]},{"id":7,"name":"AGGREGATION","properties":{"sinkIds":[],"displayMem":true},"children":[6]},{"id":6,"name":"EXCHANGE","properties":{"displayMem":false},"children":[5]},{"id":5,"name":"AGGREGATION","properties":{"sinkIds":[6],"displayMem":true},"children":[3]},{"id":3,"name":"HASH_JOIN","properties":{"displayMem":true},"children":[0,2]},{"id":0,"name":"OLAP_SCAN","properties":{"displayMem":false},"children":[]},{"id":2,"name":"EXCHANGE","properties":{"displayMem":false},"children":[1]},{"id":1,"name":"OLAP_SCAN","properties":{"sinkIds":[2],"displayMem":false},"children":[]}]}
+     - FrontendProfileMergeTime: 8.100ms
+     - QueryAllocatedMemoryUsage: 9.120 GB
+     - QueryCumulativeCpuTime: 21s340ms
+     - QueryCumulativeNetworkTime: 1s210ms
+     - QueryCumulativeOperatorTime: 40s120ms
+     - QueryCumulativeScanTime: 29s880ms
+     - QueryExecutionWallTime: 6s450ms
+     - QueryPeakMemoryUsage: 1.832 GB
+     - QueryPeakScheduleTime: 61.200ms
+     - QuerySpillBytes: 0.000 B
+     - QuerySumMemoryUsage: 4.100 GB
+     - ResultDeliverTime: 0ns
+    Fragment 0:
+       - BackendAddresses: 10.0.0.1:9060
+       - InstanceIds: 4e8e7e77-9e3b-11ee-8c2b-0242ac110003
+       - BackendNum: 1
+       - FragmentInstancePrepareTime: 1.200ms
+      Pipeline (id=0):
+         - DegreeOfParallelism: 1
+         - TotalDegreeOfParallelism: 1
+         - DriverTotalTime: 6s440ms
+         - ActiveTime: 3.100ms
+         - PendingTime: 6s436ms
+           - InputEmptyTime: 6s430ms
+           - OutputFullTime: 0ns
+           - PreconditionBlockTime: 0ns
+         - ScheduleTime: 1.100ms
+        RESULT_SINK:
+          CommonMetrics:
+             - OperatorTotalTime: 20.100us
+             - PullRowNum: 0
+             - PushRowNum: 100
+          UniqueMetrics:
+             - SinkType: MYSQL_PROTOCAL
+        MERGE_EXCHANGE_SOURCE (plan_node_id=9):
+          CommonMetrics:
+             - OperatorTotalTime: 2.100ms
+             - PullRowNum: 100
+             - PushRowNum: 0
+    Fragment 1:
+       - BackendNum: 3
+       - FragmentInstancePrepareTime: 2.100ms
+      Pipeline (id=1):
+         - DegreeOfParallelism: 8
+         - TotalDegreeOfParallelism: 24
+         - DriverTotalTime: 6s300ms
+         - ActiveTime: 140.000ms
+         - PendingTime: 6s150ms
+           - InputEmptyTime: 6s100ms
+           - OutputFullTime: 0ns
+           - PreconditionBlockTime: 0ns
+         - ScheduleTime: 4.100ms
+        EXCHANGE_SOURCE (plan_node_id=6):
+          CommonMetrics:
+             - OperatorTotalTime: 30.000ms
+             - PullRowNum: 12.300M (12300000)
+             - PushRowNum: 0
+          UniqueMetrics:
+             - BytesReceived: 420.000 MB
+        AGGREGATE_BLOCKING_SINK (plan_node_id=7):
+          CommonMetrics:
+             - OperatorTotalTime: 95.000ms
+               - __MAX_OF_OperatorTotalTime: 110.000ms
+               - __MIN_OF_OperatorTotalTime: 80.000ms
+             - PullRowNum: 0
+             - PushRowNum: 12.300M (12300000)
+          UniqueMetrics:
+             - HashTableSize: 1.500M (1500000)
+             - HashTableMemoryUsage: 96.000 MB
+             - AggComputeTime: 70.000ms
+    Fragment 2:
+       - BackendNum: 3
+       - FragmentInstancePrepareTime: 4.300ms
+      Pipeline (id=3):
+         - DegreeOfParallelism: 8
+         - TotalDegreeOfParallelism: 24
+         - DriverTotalTime: 6s200ms
+         - ActiveTime: 5s950ms
+         - PendingTime: 220.000ms
+           - InputEmptyTime: 30.000ms
+           - OutputFullTime: 10.000ms
+           - PreconditionBlockTime: 180.000ms
+         - ScheduleTime: 21.000ms
+        OLAP_SCAN (plan_node_id=0):
+          CommonMetrics:
+             - OperatorTotalTime: 1s200ms
+               - __MAX_OF_OperatorTotalTime: 3s900ms
+               - __MIN_OF_OperatorTotalTime: 310.000ms
+             - PullRowNum: 600.038M (600037902)
+               - __MAX_OF_PullRowNum: 61.000M (61000000)
+               - __MIN_OF_PullRowNum: 2.100M (2100000)
+             - PushRowNum: 0
+             - JoinRuntimeFilterInputRows: 0
+             - JoinRuntimeFilterOutputRows: 0
+          UniqueMetrics:
+             - Table: lineitem
+             - Rollup: lineitem
+             - SharedScan: False
+             - TabletCount: 192
+             - MorselsCount: 192
+             - PushdownPredicates: 0
+             - Predicates: 
+             - BytesRead: 9.600 GB
+             - CompressedBytesRead: 3.100 GB
+             - RawRowsRead: 600.038M (600037902)
+             - RowsRead: 600.038M (600037902)
+             - ScanTime: 3s780ms
+             - IOTaskExecTime: 3s500ms
+             - IOTaskWaitTime: 1s100ms
+             - SegmentInit: 120.000ms
+             - SegmentRead: 3s100ms
+             - ShortKeyFilterRows: 0
+             - ZoneMapIndexFilterRows: 0
+             - BloomFilterFilterRows: 0
+             - PredFilterRows: 0
+        HASH_JOIN_PROBE (plan_node_id=3):
+          CommonMetrics:
+             - OperatorTotalTime: 820.000ms
+               - __MAX_OF_OperatorTotalTime: 1s100ms
+               - __MIN_OF_OperatorTotalTime: 600.000ms
+             - PullRowNum: 14.800M (14800000)
+             - PushRowNum: 600.038M (600037902)
+          UniqueMetrics:
+             - JoinType: INNER_JOIN
+             - DistributionMode: BROADCAST
+             - JoinPredicates: [10: l_orderkey = 1: o_orderkey]
+             - SearchHashTableTime: 610.000ms
+             - ProbeConjunctEvaluateTime: 20.000ms
+        AGGREGATE_STREAMING_SINK (plan_node_id=5):
+          CommonMetrics:
+             - OperatorTotalTime: 310.200ms
+             - PullRowNum: 0
+             - PushRowNum: 14.800M (14800000)
+          UniqueMetrics:
+             - HashTableSize: 1.000M (1000000)
+             - HashTableMemoryUsage: 402.000 MB
+             - PassThroughRowCount: 12.300M (12300000)
+        AGGREGATE_STREAMING_SOURCE (plan_node_id=5):
+          CommonMetrics:
+             - OperatorTotalTime: 12.000ms
+             - PullRowNum: 12.300M (12300000)
+             - PushRowNum: 0
+        EXCHANGE_SINK (plan_node_id=6):
+          CommonMetrics:
+             - OperatorTotalTime: 80.200ms
+             - PullRowNum: 0
+             - PushRowNum: 12.300M (12300000)
+          UniqueMetrics:
+             - PartType: HASH_PARTITIONED
+             - BytesSent: 420.000 MB
+             - NetworkTime: 20.200ms
+      Pipeline (id=2):
+         - DegreeOfParallelism: 1
+         - DriverTotalTime: 260.000ms
+         - ActiveTime: 160.000ms
+         - PendingTime: 100.000ms
+           - InputEmptyTime: 95.000ms
+         - ScheduleTime: 1.000ms
+        EXCHANGE_SOURCE (plan_node_id=2):
+          CommonMetrics:
+             - OperatorTotalTime: 60.100ms
+             - PullRowNum: 2.270M (2270000)
+             - PushRowNum: 0
+        HASH_JOIN_BUILD (plan_node_id=3):
+          CommonMetrics:
+             - OperatorTotalTime: 160.400ms
+             - PullRowNum: 0
+             - PushRowNum: 6.810M (6810000)
+          UniqueMetrics:
+             - JoinType: INNER_JOIN
+             - DistributionMode: BROADCAST
+             - HashTableMemoryUsage: 1.201 GB
+             - BuildHashTableTime: 120.000ms
+             - RuntimeFilterBuildTime: 15.000ms
+             - RuntimeFilterNum: 1
+    Fragment 3:
+       - BackendNum: 3
+      Pipeline (id=4):
+         - DegreeOfParallelism: 8
+         - DriverTotalTime: 140.000ms
+         - ActiveTime: 120.000ms
+         - PendingTime: 20.000ms
+         - ScheduleTime: 1.000ms
+        OLAP_SCAN (plan_node_id=1):
+          CommonMetrics:
+             - OperatorTotalTime: 90.000ms
+             - PullRowNum: 2.270M (2270000)
+             - PushRowNum: 0
+          UniqueMetrics:
+             - Table: orders
+             - TabletCount: 16
+             - PushdownPredicates: 2
+             - Predicates: 5: o_orderdate >= '1995-01-01', 5: o_orderdate < '1996-01-01'
+             - RawRowsRead: 22.700M (22700000)
+             - RowsRead: 2.270M (2270000)
+             - BytesRead: 120.000 MB
+             - SegmentZoneMapFilterRows: 0
+             - ZoneMapIndexFilterRows: 0
+             - PredFilterRows: 20.430M (20430000)
+        EXCHANGE_SINK (plan_node_id=2):
+          CommonMetrics:
+             - OperatorTotalTime: 45.000ms
+             - PullRowNum: 0
+             - PushRowNum: 2.270M (2270000)
+          UniqueMetrics:
+             - PartType: UNPARTITIONED
+             - BytesSent: 54.480 MB
+             - NetworkTime: 20.000ms

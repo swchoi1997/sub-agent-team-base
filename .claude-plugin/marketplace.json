@@ -1,0 +1,19 @@
+{
+  "name": "starrocks-local",
+  "owner": {
+    "name": "swchoi1997"
+  },
+  "metadata": {
+    "description": "Local (offline) marketplace for the starrocks plugin."
+  },
+  "plugins": [
+    {
+      "name": "starrocks",
+      "source": "./",
+      "description": "Analyze StarRocks EXPLAIN / EXPLAIN VERBOSE / EXPLAIN ANALYZE / get_query_profile output: bottlenecks with evidence and ranked fixes.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": ["starrocks", "query-plan", "explain", "query-profile", "performance"]
+    }
+  ]
+}
