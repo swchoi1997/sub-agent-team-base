@@ -1,0 +1,228 @@
+<!doctype html>
+<!-- TEMPLATE-SAMPLE: this file is filled with a sample topic to show every component.
+     Replace all content, delete unused components, and remove this comment. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캐시 도입 효과</title>
+<style>
+  :root {
+    --bg: #ffffff; --surface: #f6f7f9; --fg: #1b1f24; --muted: #5b6573; --line: #d9dee5;
+    --accent: #2f6fde; --accent-soft: #e6eefc; --good: #1f8a4c; --good-soft: #e3f4ea;
+    --bad: #c2412d; --bad-soft: #fbe9e6; --warn: #a86a00; --warn-soft: #fdf1dc;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a; --surface: #1b2028; --fg: #e8ebf0; --muted: #9aa4b2; --line: #2d3440;
+      --accent: #6b9cff; --accent-soft: #1d2a44; --good: #4cc27f; --good-soft: #17301f;
+      --bad: #ff7a66; --bad-soft: #3a1e1a; --warn: #f0b44c; --warn-soft: #3a2c12;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.8rem; line-height: 1.3; margin: 0 0 6px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 12px; display: flex; align-items: center; gap: 8px; }
+  h3 { font-size: 1.08rem; margin: 32px 0 8px; }
+  p { margin: 8px 0; }
+  a { color: var(--accent); }
+  .meta { color: var(--muted); font-size: .9rem; margin: 0 0 20px; }
+  .tag { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 99px; }
+  nav.toc { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+  nav.toc a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: 4px 10px; border-radius: 99px; color: var(--muted); }
+  sup a { text-decoration: none; font-size: .75em; }
+
+  /* ── Summary ── */
+  #summary { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-top: 16px; }
+  #summary h2 { margin-top: 0; }
+  .points { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+  .points li { display: flex; gap: 10px; align-items: flex-start; }
+  .points li::before { content: counter(pt); counter-increment: pt; flex: 0 0 24px; height: 24px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: .8rem; font-weight: 700; display: grid; place-items: center; margin-top: 2px; }
+  .points { counter-reset: pt; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 16px; }
+  .kpi { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .kpi b { display: block; font-size: 1.6rem; line-height: 1.2; }
+  .kpi span { color: var(--muted); font-size: .85rem; }
+  .conclusion { border-left: 4px solid var(--accent); padding: 8px 12px; background: var(--accent-soft); border-radius: 0 8px 8px 0; font-weight: 600; }
+
+  /* ── Example ── */
+  .example { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ba > div { border-radius: 10px; padding: 12px; }
+  .ba .before { background: var(--bad-soft); }
+  .ba .after { background: var(--good-soft); }
+  .ba h4 { margin: 0 0 6px; font-size: .95rem; }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: .85rem; line-height: 1.5; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* ── Detail components ── */
+  .flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin: 12px 0; }
+  .flow .step { flex: 1 1 120px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; font-size: .9rem; }
+  .flow .step b { display: block; }
+  .flow .arrow { flex: 0 0 28px; display: grid; place-items: center; color: var(--muted); font-size: 1.2rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); }
+  .card .ico { font-size: 1.4rem; }
+  .card h4 { margin: 4px 0; font-size: .98rem; }
+  .card p { margin: 0; font-size: .9rem; color: var(--muted); }
+  .bars { display: grid; gap: 8px; margin: 12px 0; }
+  .bar { display: grid; grid-template-columns: minmax(80px, 140px) 1fr; gap: 10px; align-items: center; font-size: .9rem; }
+  .bar .track { background: var(--surface); border-radius: 6px; overflow: hidden; }
+  .bar .fill { background: var(--accent); color: #fff; font-size: .8rem; font-weight: 600; padding: 3px 8px; white-space: nowrap; border-radius: 6px; }
+  .bar .fill.alt { background: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 12px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+  th { background: var(--surface); font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  .y { color: var(--good); font-weight: 700; } .n { color: var(--bad); font-weight: 700; } .m { color: var(--warn); font-weight: 700; }
+  .timeline { list-style: none; padding: 0 0 0 18px; margin: 12px 0; border-left: 2px solid var(--line); }
+  .timeline li { position: relative; padding: 0 0 12px 12px; }
+  .timeline li::before { content: ""; position: absolute; left: -25px; top: 7px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+  .timeline time { font-weight: 700; margin-right: 6px; }
+  .callout { border-radius: 10px; padding: 10px 14px; margin: 12px 0; background: var(--accent-soft); }
+  .callout.warn { background: var(--warn-soft); }
+  .callout.warn::before { content: "⚠️ "; }
+  figure { margin: 12px 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: .85rem; text-align: center; margin-top: 4px; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+  #sources ol { font-size: .85rem; color: var(--muted); padding-left: 20px; }
+
+  @media (max-width: 600px) {
+    h1 { font-size: 1.45rem; }
+    .ba { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; }
+    .flow .step { flex: 0 0 auto; }
+    .flow .arrow { flex: 0 0 auto; transform: rotate(90deg); height: 24px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ───────── Title ───────── -->
+<header>
+  <h1>캐시를 넣으면 API 응답이 4배 빨라진다</h1>
+  <p class="meta">2026-12-02 · 질문: "상품 조회 API가 느린데 캐시로 해결될까?"</p>
+  <nav class="toc"><a href="#summary">요약</a><a href="#example">예시</a><a href="#details">상세</a><a href="#sources">출처</a></nav>
+</header>
+
+<!-- ───────── 1. Summary (always first) ───────── -->
+<section id="summary">
+  <h2><span class="tag">요약</span> 30초 정리</h2>
+  <ul class="points">
+    <li>느린 원인의 80%는 같은 상품을 반복 조회하는 DB 쿼리다.<sup><a href="#s1">[1]</a></sup></li>
+    <li>Redis 캐시를 앞에 두면 p95 응답이 420ms → 95ms로 준다.<sup><a href="#s2">[2]</a></sup></li>
+    <li>가격처럼 자주 바뀌는 값은 짧은 TTL과 변경 시 삭제가 필요하다.</li>
+  </ul>
+  <div class="kpis">
+    <div class="kpi"><b>4.4×</b><span>p95 응답 개선</span></div>
+    <div class="kpi"><b>92%</b><span>캐시 적중률</span></div>
+    <div class="kpi"><b>−65%</b><span>DB 부하</span></div>
+  </div>
+  <p class="conclusion">결론: 조회 API에 Redis 캐시(TTL 60초 + 수정 시 삭제)를 도입한다.</p>
+</section>
+
+<!-- ───────── 2. Example (always second) ───────── -->
+<section id="example">
+  <h2><span class="tag">예시</span> 상품 1개 조회가 이렇게 바뀐다</h2>
+  <div class="example">
+    <div class="ba">
+      <div class="before"><h4>❌ 지금</h4><p>요청마다 DB 조회<br><b>420ms</b> · DB 쿼리 3회</p></div>
+      <div class="after"><h4>✅ 캐시 후</h4><p>두 번째 요청부터 Redis에서 바로 응답<br><b>95ms</b> · DB 쿼리 0회</p></div>
+    </div>
+<pre><code>GET /products/42
+1st → cache MISS → DB → Redis SET (TTL 60s)   420ms
+2nd → cache HIT                                12ms</code></pre>
+  </div>
+</section>
+
+<!-- ───────── 3. Details ───────── -->
+<section id="details">
+  <h2><span class="tag">상세</span> 자세히 보기</h2>
+
+  <!-- Visual: flow -->
+  <h3>① 요청은 캐시를 먼저 거친다</h3>
+  <p>캐시에 있으면 바로 돌려준다. 없을 때만 DB에 간다.</p>
+  <div class="flow">
+    <div class="step"><b>요청</b>GET /products/42</div><div class="arrow">→</div>
+    <div class="step"><b>Redis 확인</b>있으면 즉시 응답</div><div class="arrow">→</div>
+    <div class="step"><b>DB 조회</b>없을 때만</div><div class="arrow">→</div>
+    <div class="step"><b>캐시 저장</b>TTL 60초</div>
+  </div>
+
+  <!-- Visual: SVG diagram -->
+  <h3>② 구성은 서버 옆에 Redis 하나</h3>
+  <p>기존 구조는 그대로 두고 캐시 한 칸만 추가한다.</p>
+  <figure>
+    <svg viewBox="0 0 640 170" role="img" aria-label="클라이언트, API 서버, Redis, DB 구성도">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <g font-size="14" text-anchor="middle" fill="var(--fg)">
+        <rect x="10" y="60" width="120" height="50" rx="10" fill="var(--surface)" stroke="var(--line)"/><text x="70" y="90">클라이언트</text>
+        <rect x="220" y="60" width="140" height="50" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="290" y="90">API 서버</text>
+        <rect x="470" y="10" width="150" height="50" rx="10" fill="var(--good-soft)" stroke="var(--good)"/><text x="545" y="40">Redis (캐시)</text>
+        <rect x="470" y="110" width="150" height="50" rx="10" fill="var(--surface)" stroke="var(--line)"/><text x="545" y="140">DB</text>
+      </g>
+      <g stroke="var(--muted)" stroke-width="2" fill="none" marker-end="url(#ah)">
+        <line x1="130" y1="85" x2="216" y2="85"/><line x1="360" y1="75" x2="466" y2="40"/><line x1="360" y1="95" x2="466" y2="135" stroke-dasharray="5 4"/>
+      </g>
+      <g font-size="12" fill="var(--muted)" text-anchor="middle"><text x="405" y="45">① 먼저</text><text x="385" y="145">② 없을 때만</text></g>
+    </svg>
+    <figcaption>점선은 캐시에 없을 때만 지나는 경로</figcaption>
+  </figure>
+
+  <!-- Visual: bars -->
+  <h3>③ 응답 시간이 1/4로 준다</h3>
+  <p>부하 테스트 1,000 RPS 기준 p95 값이다.<sup><a href="#s2">[2]</a></sup></p>
+  <div class="bars">
+    <div class="bar"><span>캐시 없음</span><div class="track"><div class="fill alt" style="width:100%">420ms</div></div></div>
+    <div class="bar"><span>Redis 캐시</span><div class="track"><div class="fill" style="width:23%">95ms</div></div></div>
+  </div>
+
+  <!-- Visual: compare table -->
+  <h3>④ Redis가 가장 무난하다</h3>
+  <div class="table-wrap"><table>
+    <tr><th>방식</th><th>속도</th><th>서버 여러 대</th><th>운영 부담</th></tr>
+    <tr><td>로컬 메모리</td><td class="y">✓ 가장 빠름</td><td class="n">✗ 서버마다 다름</td><td class="y">✓ 없음</td></tr>
+    <tr><td>Redis</td><td class="y">✓ 빠름</td><td class="y">✓ 공유</td><td class="m">△ 서버 1대</td></tr>
+    <tr><td>CDN</td><td class="m">△ 공개 데이터만</td><td class="y">✓</td><td class="y">✓ 적음</td></tr>
+  </table></div>
+
+  <!-- Visual: cards + callout + details -->
+  <h3>⑤ 주의할 점 세 가지</h3>
+  <div class="cards">
+    <div class="card"><div class="ico">⏱️</div><h4>TTL은 짧게</h4><p>가격은 60초, 설명은 1시간.</p></div>
+    <div class="card"><div class="ico">🧹</div><h4>수정 시 삭제</h4><p>상품 수정 API에서 키를 지운다.</p></div>
+    <div class="card"><div class="ico">🌊</div><h4>몰림 방지</h4><p>만료 순간 동시 요청은 락으로 1회만 조회.</p></div>
+  </div>
+  <p class="callout warn">재고 수량은 캐시하지 않는다. 오래된 값이 주문 오류로 이어진다.</p>
+  <details><summary>더 보기 — 캐시 몰림(stampede) 처리</summary>
+    <p>TTL이 끝나는 순간 요청이 몰리면 모두 DB로 간다. 첫 요청만 락을 잡고 갱신하고, 나머지는 잠깐 기다리거나 이전 값을 쓴다.</p>
+  </details>
+
+  <!-- Visual: timeline -->
+  <h3>⑥ 도입은 2주면 된다</h3>
+  <ul class="timeline">
+    <li><time>1주차</time>Redis 구성, 조회 API 1개 적용</li>
+    <li><time>2주차</time>부하 테스트 후 전체 조회 API 확대</li>
+  </ul>
+</section>
+
+<!-- ───────── Sources ───────── -->
+<section id="sources">
+  <h2>출처</h2>
+  <ol>
+    <li id="s1">APM 슬로우 쿼리 리포트 — <code>docs/research/2026-12-02-cache/report.md</code></li>
+    <li id="s2">부하 테스트 결과 — <a href="https://example.com">example.com</a></li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "research",
+  "version": "0.1.0",
+  "description": "Deep research -> Markdown report -> easy HTML explainer (summary and example on top, then short, picture-first details).",
+  "author": {
+    "name": "swchoi1997"
+  },
+  "repository": "https://github.com/swchoi1997/sub-agent-team-base",
+  "license": "MIT",
+  "keywords": ["research", "deep-research", "report", "markdown", "html", "explainer"]
+}

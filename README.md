@@ -1,4 +1,20 @@
-# sub-agent-team-base — `company` 플러그인
+# sub-agent-team-base
+
+이 마켓플레이스에는 플러그인 두 개가 있습니다.
+
+| 플러그인 | 설명 |
+|---|---|
+| `company` | 서브에이전트 "AI 회사" (아래) |
+| `research` | 딥리서치 → Markdown 보고서 → 요약·예시 우선의 쉬운 HTML 설명 페이지 ([plugins/research/README.md](plugins/research/README.md)) |
+
+```
+/plugin install research --marketplace swchoi1997/sub-agent-team-base
+/research:report "분석할 질문"
+```
+
+---
+
+## `company` 플러그인
 
 Claude Code 서브에이전트로 "AI 회사"를 꾸려 프로젝트를 진행하는 플러그인입니다.
 서비스 요청 한 번이면 기획팀이 PRD와 로드맵을 만들고, 사람이 한 번 검토한 뒤,
@@ -63,6 +79,7 @@ Claude Code 서브에이전트로 "AI 회사"를 꾸려 프로젝트를 진행�
 ```
 claude plugin validate .                 # 마켓플레이스·플러그인 검증
 bash tests/db-guard.test.sh              # 훅 테스트
+bash tests/research-explainer.test.sh    # research HTML 검사기 테스트
 claude --plugin-dir ./plugins/company    # 설치 없이 로컬 플러그인으로 실행
 ```
 

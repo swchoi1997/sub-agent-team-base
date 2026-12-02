@@ -4,7 +4,7 @@
     "name": "swchoi1997"
   },
   "metadata": {
-    "description": "Subagent-based 'AI company' template for Claude Code: planning, development, QA and marketing teams."
+    "description": "Claude Code plugins: subagent-based 'AI company' template, and a research -> Markdown -> HTML explainer flow."
   },
   "plugins": [
     {
@@ -13,7 +13,27 @@
       "description": "Run a project like a company: one request -> planning -> human review -> per-feature dev and QA loop -> report.",
       "version": "0.1.0",
       "category": "productivity",
-      "keywords": ["subagents", "orchestration", "planning", "qa", "workflow"]
+      "keywords": [
+        "subagents",
+        "orchestration",
+        "planning",
+        "qa",
+        "workflow"
+      ]
+    },
+    {
+      "name": "research",
+      "source": "./plugins/research",
+      "description": "Deep research -> Markdown report -> easy HTML explainer (summary and example first, then short, picture-first details).",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "research",
+        "deep-research",
+        "report",
+        "markdown",
+        "html"
+      ]
     }
   ]
 }
