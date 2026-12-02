@@ -1,44 +1,51 @@
 ---
 name: explain
-description: Turn a Markdown report or analysis into an easy single-file HTML explainer — summary and example at the top, then details explained with short sentences and diagrams. Use when the user asks to explain a .md file as HTML, or to make a visual/easy HTML version of a report.
+description: Turn a Markdown report into a responsive, visual knowledge-base style HTML page — summary and example at the top, then one illustrated chapter per finding, glossary and sources. Uses the frontend-design skill when available. Use when the user asks to explain a .md file as HTML or wants a visual HTML version of a report.
 argument-hint: "<path/to/report.md> [output.html]"
 ---
 # /research:explain
 
 Arguments: $ARGUMENTS
 
-Goal: a reader understands the report in **30 seconds from the top of the page**, and can dig into
-details with pictures, not walls of text. Write in the report's language.
+Goal: the reader gets the answer in **one minute from the top**, then goes deep through pictures.
+The page carries everything in the report — re-shaped visually, never a thin digest.
+Write in the report's language.
 
 ## 1. Input
-- Input = first argument (a `.md` path). Output = second argument, else the same path with `.html`.
-- No argument → use the newest `docs/research/*/report.md`; none → ask for the path and stop.
-- Read the whole Markdown file. Use only its content (no new facts). Keep its source links.
+- Input = first argument (`.md`). Output = second argument, else the same path with `.html`.
+- No argument → newest `docs/research/*/report.md`; none → ask for the path and stop.
+- Read the whole Markdown and `${CLAUDE_PLUGIN_ROOT}/references/html-guidelines.md`.
 
-## 2. Plan the page (before writing HTML)
-Read `${CLAUDE_PLUGIN_ROOT}/references/html-guidelines.md`, then decide:
-1. **Summary** — 3 key points (one line each) + up to 3 key numbers + one-line conclusion.
-2. **Example** — one concrete scenario that shows the main idea working (before/after, a mini
-   walk-through, a sample input → output, or a code snippet). Real values, not placeholders.
-3. **Details** — 3–6 sections. For each: a title, ≤ 3 short sentences, and **one visual**
-   (diagram, flow, comparison table, bar, timeline, card grid). Pick the visual type from the
-   guidelines' table by what the section is about.
+## 2. Content plan (write it down before any HTML)
+Make a coverage map from the report, following the guidelines' coverage rules:
+- hero: answer-as-statement title, 2–3 sentence abstract, facts, 4–7 concepts for the concept map;
+- summary: verdict, 3 points (with cites), 3 key figures;
+- example: stepper steps with real values, before/after;
+- **one chapter per Finding**: title, dimension, confidence, lead line, ≤ 3 sentences, chosen visual
+  (from the guidelines' table — vary types), keypoint, what goes into "깊이 읽기";
+- where each comparison / timeline / case / criticism / number lands; glossary; sources.
 
-## 3. Write the HTML
-- Copy `${CLAUDE_PLUGIN_ROOT}/templates/explainer.html` and fill it. Keep its CSS and component
-  classes; delete components you don't use; repeat ones you need.
-- Fixed section order, with these ids: `#summary` → `#example` → `#details` (→ optional `#sources`).
-  Nothing substantive goes above `#summary` except the title line.
-- Single self-contained file: inline CSS/SVG, no external scripts, fonts or images. Works offline,
-  light and dark mode, readable on a phone.
-- Long explanations from the Markdown go inside `<details>` ("더 보기" / "More") so the default view
-  stays short.
+## 3. Design pass
+- If the `frontend-design` skill is available (any namespace, e.g. `frontend-design`,
+  `anthropics:frontend-design`), **invoke it** with this brief: "single-file knowledge-base article
+  explaining <topic> for <audience>; deep, scholarly feel; must keep the page shape, section ids,
+  component classes and single-file rule from the template; retune the theme tokens, typography,
+  hero and concept-map treatment to fit the topic." Follow its plan → review → build process.
+- Otherwise use the template's theme as is, applying the guidelines' Design section.
 
-## 4. Check
-Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-explainer.sh <output.html>` and fix every FAIL.
-If a browser is available (Playwright), take one screenshot at phone width (390px) and one at desktop
-width, look at them, and fix overflow or unreadable diagrams.
+## 4. Build
+- Copy `${CLAUDE_PLUGIN_ROOT}/templates/explainer.html` and fill it. It is a filled sample: replace
+  all content and every sample number/source, delete unused components, repeat needed ones, update
+  the TOC to match the chapters, and remove the `TEMPLATE-SAMPLE` comment.
+- Order and ids: hero → `#summary` → `#example` → `#details` (`article.chapter` × N) → `#glossary` →
+  `#sources`. Single file, inline CSS/JS/SVG, no external resources, light/dark, responsive.
 
-## 5. Report back
-Output path + the 3-line summary. If an Artifact / file-send tool is available, offer to publish or
-send the HTML (send it if the user asked to see it).
+## 5. Check
+1. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/check-explainer.py <output.html> <report.md>` → fix every
+   FAIL, and WARNs where reasonable.
+2. If a browser is available (Playwright), screenshot at 390, 820 and 1440px widths (light and dark)
+   and look at them: fix horizontal scroll, overlapping labels, unreadable SVG text, empty areas.
+
+## 6. Report back
+Output path, the 3-line summary, chapter count. If an Artifact / file-send tool is available, offer
+to publish or send the HTML (send it if the user asked to see it).

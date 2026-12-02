@@ -25,7 +25,7 @@
       "name": "research",
       "source": "./plugins/research",
       "description": "Deep research -> Markdown report -> easy HTML explainer (summary and example first, then short, picture-first details).",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "productivity",
       "keywords": [
         "research",
