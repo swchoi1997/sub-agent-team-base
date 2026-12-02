@@ -39,3 +39,8 @@
 
 조사 단계는 `deep-research` 스킬(예: `anthropic-skills:deep-research`)이 있으면 그것을 쓰고,
 없으면 서브에이전트/웹 검색으로 직접 조사합니다.
+
+## 단일 스킬 버전
+
+플러그인 없이 쓰고 싶으면 저장소 루트의 [`skills/research-report/`](../../skills/research-report/)를 쓰세요.
+조사 → md → html 전체 흐름과 md → html 변환이 스킬 하나에 들어 있고, 템플릿·가이드·검사 스크립트도 함께 들어 있습니다.

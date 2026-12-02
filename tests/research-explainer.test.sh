@@ -27,5 +27,11 @@ open(sys.argv[2],'w').write(s[:i]+'id="details"><h2>x</h2><p>only text</p></sect
 PY
 expect fail "text-only details" "$tmp/d.html"
 
+# standalone skill copies must match the plugin's files
+for f in templates/report.md templates/explainer.html references/html-guidelines.md scripts/check-explainer.sh; do
+  if cmp -s "$ROOT/plugins/research/$f" "$ROOT/skills/research-report/$f"; then pass=$((pass+1));
+  else fail=$((fail+1)); echo "FAIL out of sync: skills/research-report/$f (cp from plugins/research/$f)"; fi
+done
+
 echo "research-explainer: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

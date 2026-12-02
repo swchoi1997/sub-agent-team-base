@@ -12,6 +12,15 @@
 /research:report "분석할 질문"
 ```
 
+플러그인 없이 **단일 스킬**로 쓰려면 `skills/research-report/` 폴더를 통째로 복사하세요 (내용은 같고, 흐름이 스킬 하나로 합쳐져 있음).
+
+```
+cp -r skills/research-report ~/.claude/skills/        # 모든 프로젝트 (프로젝트 전용: .claude/skills/)
+/research-report "분석할 질문"                          # 또는 /research-report docs/.../report.md
+```
+
+claude.ai에 올릴 때는 폴더를 zip으로 묶어 업로드합니다: `cd skills && zip -r research-report.zip research-report`
+
 ---
 
 ## `company` 플러그인
@@ -70,6 +79,7 @@ Claude Code 서브에이전트로 "AI 회사"를 꾸려 프로젝트를 진행�
 | `plugins/company/templates/` | profile, prd, roadmap, qa-report, log 등 문서 틀 |
 | `plugins/company/project-hooks/` | init이 프로젝트에 설치하는 db-guard 훅 |
 | `plugins/company/vendor/` | 복사한 외부 스킬 (superpowers, anthropics/skills, marketingskills — 출처·라이선스는 `vendor/README.md`) |
+| `skills/research-report/` | research 플러그인의 단일 스킬 버전 (파일은 플러그인과 동기화, 테스트가 확인) |
 | `docs/design.md` | 설계 문서 |
 | `examples/` | 파일럿 안내 |
 | `tests/` | db-guard 훅 테스트 (`bash tests/db-guard.test.sh`) |
