@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 외부 통신 전면 차단: 이 페이지는 어떤 서버로도 요청을 보내지 않습니다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>LooksBusy</title>
+<style>
+:root{
+  --bg:#0f1117; --bg2:#151923; --panel:#1a1f2b; --panel2:#212736; --border:#2a3142;
+  --text:#d7dce6; --muted:#7d8699; --accent:#4f8cff; --accent2:#9b6bff;
+  --good:#3ecf8e; --warn:#f5b041; --bad:#ff5c5c;
+  --kw:#c792ea; --str:#c3e88d; --fn:#82aaff; --num:#f78c6c; --cm:#637087;
+  --radius:8px; --shadow:0 2px 10px rgba(0,0,0,.3);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Pretendard","Noto Sans KR","Malgun Gothic","Hiragino Sans","Microsoft YaHei",sans-serif;
+  --mono:"JetBrains Mono","Fira Code","D2Coding",Consolas,Menlo,monospace;
+  --bgimg:none;
+}
+[data-theme="light"]{
+  --bg:#f3f5f9; --bg2:#e9edf3; --panel:#ffffff; --panel2:#f6f8fb; --border:#dde2ea;
+  --text:#1f2633; --muted:#6b7385; --accent:#2f6fec; --accent2:#7a4ff0;
+  --good:#1f9d63; --warn:#c98a0b; --bad:#d93838;
+  --kw:#a626a4; --str:#50a14f; --fn:#4078f2; --num:#986801; --cm:#9aa1ad;
+  --shadow:0 1px 4px rgba(0,0,0,.08);
+}
+[data-theme="kitty"]{
+  --bg:#fff0f6; --bg2:#ffe3ef; --panel:#ffffff; --panel2:#fff7fb; --border:#ffc9df;
+  --text:#5a2a44; --muted:#b07a95; --accent:#ff5fa2; --accent2:#ff9ccc;
+  --good:#3fb893; --warn:#f0a030; --bad:#ff3d71;
+  --kw:#e0418b; --str:#2f9e80; --fn:#8a5cf5; --num:#ff7a2d; --cm:#c79bb3;
+  --radius:18px; --shadow:0 4px 14px rgba(255,95,162,.18);
+  --font:"Trebuchet MS","Arial Rounded MT Bold","Pretendard","Malgun Gothic",sans-serif;
+  --bgimg:radial-gradient(circle at 20px 20px, rgba(255,95,162,.10) 3px, transparent 4px);
+}
+[data-theme="retro"]{
+  --bg:#6b8cff; --bg2:#5576e8; --panel:#1b1b3a; --panel2:#26264d; --border:#f8d830;
+  --text:#ffffff; --muted:#b9b9e8; --accent:#e52521; --accent2:#f8d830;
+  --good:#43b047; --warn:#f8d830; --bad:#ff3b30;
+  --kw:#f8d830; --str:#5fe36a; --fn:#63c7ff; --num:#ff9a3c; --cm:#8f8fc0;
+  --radius:0px; --shadow:4px 4px 0 #000;
+  --font:"Courier New",Courier,"D2Coding",monospace;
+  --bgimg:linear-gradient(to bottom, transparent calc(100% - 26px), #c84c0c calc(100% - 26px), #c84c0c calc(100% - 22px), #e09c3c calc(100% - 22px));
+}
+[data-theme="hearts"]{
+  --bg:#ffe9ee; --bg2:#ffd9e2; --panel:#ffffff; --panel2:#fff5f7; --border:#ffb3c1;
+  --text:#4a1020; --muted:#a6606f; --accent:#e63950; --accent2:#ff7aa2;
+  --good:#2fa36b; --warn:#e8901a; --bad:#d6002a;
+  --kw:#d6336c; --str:#2f9e6e; --fn:#c2255c; --num:#f76707; --cm:#d99aa8;
+  --radius:14px; --shadow:0 4px 14px rgba(230,57,80,.15);
+}
+[data-theme="anime"]{
+  --bg:#f3eeff; --bg2:#e9e0ff; --panel:rgba(255,255,255,.82); --panel2:rgba(250,246,255,.9); --border:#d9c8ff;
+  --text:#3d2c5c; --muted:#8b7aa8; --accent:#8b5cf6; --accent2:#f472b6;
+  --good:#22b07d; --warn:#f59e0b; --bad:#ef4466;
+  --kw:#9b4dca; --str:#1aa179; --fn:#3b82f6; --num:#f97316; --cm:#b3a3cf;
+  --radius:16px; --shadow:0 6px 20px rgba(139,92,246,.15);
+  --bgimg:linear-gradient(160deg,#fde2f3 0%,#efe4ff 45%,#dfeaff 100%);
+}
+[data-theme="matrix"]{
+  --bg:#000000; --bg2:#020a03; --panel:#031007; --panel2:#05180a; --border:#0f3d17;
+  --text:#4cff7a; --muted:#239a45; --accent:#00ff66; --accent2:#7dffa8;
+  --good:#00ff66; --warn:#d4ff3d; --bad:#ff4040;
+  --kw:#b4ffc9; --str:#00ff66; --fn:#7dffa8; --num:#d4ff3d; --cm:#1f7a39;
+  --radius:2px; --shadow:0 0 12px rgba(0,255,102,.15);
+  --font:var(--mono);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);background-image:var(--bgimg);background-size:auto;color:var(--text);font:13px/1.5 var(--font);display:flex;flex-direction:column;height:100vh;overflow:hidden;transition:background-color .4s,color .4s}
+[data-theme="kitty"] body{background-size:40px 40px}
+button,select,input,textarea{font:inherit;color:inherit}
+.mono{font-family:var(--mono)}
+
+/* particles */
+#particles{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+#particles span{position:absolute;bottom:-40px;opacity:.28;animation:floatUp linear infinite;user-select:none}
+@keyframes floatUp{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(-110vh) rotate(360deg)}}
+[data-theme="matrix"] #particles span{animation-name:fallDown;bottom:auto;top:-40px;color:#00ff66;font-family:var(--mono)}
+@keyframes fallDown{0%{transform:translateY(0)}100%{transform:translateY(110vh)}}
+
+/* header */
+header{position:relative;z-index:5;height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:var(--shadow)}
+.logo{display:flex;align-items:center;gap:7px;font-weight:700;font-size:15px;white-space:nowrap}
+.logo .mascot{font-size:20px;display:inline-block;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.logo b{color:var(--accent)}
+.tabs{display:flex;gap:4px;margin-left:8px}
+.tab{border:1px solid transparent;background:transparent;padding:6px 12px;border-radius:var(--radius);cursor:pointer;color:var(--muted);white-space:nowrap;transition:.2s}
+.tab:hover{background:var(--panel2);color:var(--text)}
+.tab.active{background:var(--accent);color:#fff;box-shadow:var(--shadow)}
+[data-theme="matrix"] .tab.active{color:#000}
+.spacer{flex:1}
+.ctl{display:flex;align-items:center;gap:6px}
+.ctl select{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:5px 8px;cursor:pointer;max-width:150px}
+.ibtn{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:5px 10px;cursor:pointer;white-space:nowrap;transition:.15s}
+.ibtn:hover{border-color:var(--accent)}
+.ibtn.boss{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:600}
+.ibtn.boss:hover{filter:brightness(1.1)}
+
+/* main views */
+main{position:relative;flex:1;min-height:0;z-index:1}
+.view{position:absolute;inset:0;padding:10px;opacity:0;visibility:hidden;transform:translateY(10px) scale(.995);transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
+.view.active{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease,transform .45s ease,visibility 0s}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.ph{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--panel2)}
+.ph .r{margin-left:auto;text-transform:none;letter-spacing:0}
+.pb{flex:1;min-height:0;overflow:auto;padding:10px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block;box-shadow:0 0 6px var(--good)}
+.dot.pulse{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.35}}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+
+/* developer */
+#v-dev{display:grid;grid-template-columns:190px 1fr 430px;gap:10px}
+.tree div{padding:3px 6px;border-radius:4px;white-space:nowrap;cursor:default;color:var(--muted);font-size:12.5px}
+.tree div.f{padding-left:20px}
+.tree div.cur{background:var(--panel2);color:var(--text)}
+.tree div.mod::after{content:" M";color:var(--warn);font-size:10px}
+.etabs{flex:none;display:flex;background:var(--panel2);border-bottom:1px solid var(--border);overflow:hidden}
+.etab{padding:7px 14px;font-size:12px;color:var(--muted);border-right:1px solid var(--border);white-space:nowrap}
+.etab.on{background:var(--panel);color:var(--text);box-shadow:inset 0 2px 0 var(--accent)}
+#editor{flex:1;overflow:auto;padding:8px 0;font:13px/1.65 var(--mono)}
+.cl{display:flex;white-space:pre}
+.cl .no{flex:none;width:46px;text-align:right;padding-right:14px;color:var(--cm);opacity:.7;user-select:none}
+.cl.curline{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.cl.curline .no{color:var(--text);opacity:1}
+.t-kw{color:var(--kw)}.t-str{color:var(--str)}.t-fn{color:var(--fn)}.t-num{color:var(--num)}.t-cm{color:var(--cm);font-style:italic}
+.caret{display:inline-block;width:2px;height:1.15em;background:var(--accent);vertical-align:text-bottom;animation:blink 1s steps(1) infinite;margin-left:1px}
+@keyframes blink{50%{opacity:0}}
+.devright{display:grid;grid-template-rows:auto 1fr;gap:10px;min-height:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px}
+.stat .k{font-size:11px;color:var(--muted)}
+.stat .v{font-size:18px;font-weight:700;font-family:var(--mono)}
+.stat .v.good{color:var(--good)}
+#term{font:12px/1.55 var(--mono);padding:8px 12px;background:color-mix(in srgb,var(--panel) 60%,#000 40%);color:#cfd6e3}
+[data-theme="light"] #term,[data-theme="kitty"] #term,[data-theme="hearts"] #term,[data-theme="anime"] #term{background:var(--panel2);color:var(--text)}
+#term div{white-space:pre-wrap;word-break:break-all}
+.lv-i{color:var(--fn)}.lv-w{color:var(--warn)}.lv-o{color:var(--good)}.lv-d{color:var(--muted)}.lv-e{color:var(--bad)}
+.minibar{height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;margin-top:6px}
+.minibar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+
+/* data */
+#v-data{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:auto 1fr 1fr auto;gap:10px}
+.kpis{grid-column:1/3;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{padding:12px 14px}
+.kpi .k{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:26px;font-weight:700;font-family:var(--mono);margin-top:2px;transition:color .3s}
+.kpi .d{font-size:12px;font-family:var(--mono)}
+.up{color:var(--good)}.down{color:var(--bad)}
+canvas{display:block;width:100%;height:100%}
+.cwrap{flex:1;min-height:0;padding:8px 10px}
+.jobs{width:100%;border-collapse:collapse;font-size:12px}
+.jobs td{padding:6px 4px;border-bottom:1px solid var(--border);white-space:nowrap}
+.jobs td:last-child{width:45%}
+.panel.statusbar{grid-column:1/3;display:flex;flex-direction:row;align-items:center;gap:14px;padding:9px 14px}
+.statusbar .prog{flex:1;height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.statusbar .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
+.alertbar{position:absolute;top:14px;left:50%;transform:translate(-50%,-30px);opacity:0;pointer-events:none;background:var(--warn);color:#1a1300;padding:9px 18px;border-radius:var(--radius);font-weight:600;box-shadow:var(--shadow);transition:.35s;z-index:4;white-space:nowrap}
+.alertbar.show{opacity:1;transform:translate(-50%,0)}
+
+/* document */
+#v-doc{display:grid;grid-template-columns:200px 1fr 290px;gap:10px}
+.outline div{padding:5px 8px;border-radius:5px;color:var(--muted);font-size:12.5px;border-left:2px solid transparent}
+.outline div.on{color:var(--text);border-left-color:var(--accent);background:var(--panel2)}
+.paperwrap{flex:1;overflow:auto;padding:24px;background:var(--bg2)}
+.paper{max-width:760px;margin:0 auto;background:var(--panel);color:var(--text);min-height:100%;padding:48px 60px;box-shadow:var(--shadow);border-radius:calc(var(--radius) / 2);font-size:15px;line-height:1.85}
+[data-theme="anime"] .paper,[data-theme="kitty"] .paper{background:#fff}
+.paper h1{font-size:26px;margin:0 0 6px;line-height:1.35}
+.paper .meta{color:var(--muted);font-size:12px;margin-bottom:28px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.paper h2{font-size:18px;margin:26px 0 8px;color:var(--accent)}
+.paper p{margin:0 0 12px}
+.cmt{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:9px 11px;margin-bottom:9px;animation:slideIn .4s ease}
+.cmt .who{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px}
+.cmt .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px}
+.cmt .time{margin-left:auto;font-weight:400;color:var(--muted);font-size:11px}
+.cmt .body{margin-top:4px;font-size:12.5px}
+@keyframes slideIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+.refs div{padding:5px 0;font-size:12.5px;color:var(--muted);border-bottom:1px dashed var(--border)}
+.docright{display:grid;grid-template-rows:1fr auto;gap:10px;min-height:0}
+.docfoot{flex:none;display:flex;gap:16px;padding:6px 14px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted);background:var(--panel2)}
+
+/* ai */
+#v-ai{display:grid;grid-template-columns:1fr 330px;grid-template-rows:1fr 210px;gap:10px}
+.aimetrics{grid-row:1/3;grid-column:2}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--border)}
+.mrow .k{color:var(--muted);font-size:12px}
+.mrow .v{font-family:var(--mono);font-weight:700;font-size:14px}
+.gpu{margin:8px 0}
+.gpu .top{display:flex;justify-content:space-between;font-size:11.5px;font-family:var(--mono)}
+.gpu .bar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-top:3px}
+.gpu .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--good),var(--warn));transition:width .6s}
+#ailog{font:12px/1.55 var(--mono)}
+.legend{display:flex;gap:14px;text-transform:none;letter-spacing:0}
+.legend span::before{content:"";display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:middle;background:var(--c)}
+.training{display:flex;align-items:center;gap:8px;margin:12px 0 6px;font-weight:600}
+.spin{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* footer */
+footer{position:relative;z-index:5;flex:none;height:24px;display:flex;align-items:center;gap:16px;padding:0 12px;font-size:11.5px;color:var(--muted);background:var(--panel);border-top:1px solid var(--border)}
+footer .r{margin-left:auto;display:flex;gap:16px}
+
+/* boss overlay */
+#boss{position:fixed;top:64px;left:50%;transform:translate(-50%,-20px);z-index:50;min-width:460px;max-width:90vw;background:#b3001b;color:#fff;border-radius:10px;box-shadow:0 10px 40px rgba(179,0,27,.5);padding:16px 20px;opacity:0;pointer-events:none;transition:.35s;font-family:-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+#boss.show{opacity:1;transform:translate(-50%,0)}
+#boss .h{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700}
+#boss .h .spin{border-color:rgba(255,255,255,.3);border-top-color:#fff}
+#boss .sub{margin-top:8px;font:12px/1.6 Consolas,Menlo,monospace;opacity:.92}
+#boss .bp{height:4px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:10px;overflow:hidden}
+#boss .bp i{display:block;height:100%;width:0;background:#fff}
+#bossFlash{position:fixed;inset:0;z-index:49;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(255,0,40,0);transition:box-shadow .3s}
+#bossFlash.show{box-shadow:inset 0 0 120px 10px rgba(255,0,40,.45)}
+
+/* modal */
+#modalBg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center}
+#modalBg.show{display:flex}
+.modal{width:480px;max-width:92vw;max-height:88vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 20px 60px rgba(0,0,0,.4);padding:20px 22px}
+.modal h3{margin:0 0 14px;font-size:17px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border)}
+.field label{color:var(--muted)}
+.field select,.field input[type=text]{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;min-width:200px}
+.field.col{flex-direction:column;align-items:stretch}
+.field.col input{width:100%}
+.themegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.themegrid button{border:2px solid var(--border);background:var(--panel2);border-radius:var(--radius);padding:8px 4px;cursor:pointer;font-size:12px}
+.themegrid button .e{display:block;font-size:22px}
+.themegrid button.on{border-color:var(--accent)}
+.mfoot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:11.5px;color:var(--muted)}
+.btnp{background:var(--accent);color:#fff;border:none;border-radius:var(--radius);padding:8px 18px;cursor:pointer;font-weight:600}
+[data-theme="matrix"] .btnp{color:#000}
+
+#fsHint{position:fixed;bottom:40px;left:50%;transform:translateX(-50%);z-index:40;background:var(--panel);border:1px solid var(--accent);padding:8px 16px;border-radius:var(--radius);box-shadow:var(--shadow);display:none}
+#fsHint.show{display:block}
+
+/* retro / matrix flourishes */
+[data-theme="retro"] .panel,[data-theme="retro"] .ibtn,[data-theme="retro"] .ctl select,[data-theme="retro"] .tab.active{border-width:3px;border-color:#000;outline:2px solid var(--border);outline-offset:-5px}
+[data-theme="retro"] .panel{outline:none;border-color:#000}
+[data-theme="retro"] .ph{background:var(--accent);color:#fff;font-weight:700}
+[data-theme="retro"] header{background:#e52521;border-bottom:4px solid #000}
+[data-theme="retro"] header .logo b{color:var(--accent2)}
+[data-theme="retro"] header,[data-theme="retro"] header .tab{color:#fff}
+[data-theme="retro"] .tab.active{background:var(--accent2);color:#000}
+[data-theme="matrix"] *{text-shadow:0 0 4px rgba(0,255,102,.35)}
+[data-theme="anime"] .panel{backdrop-filter:blur(8px)}
+
+@media (max-width:1100px){
+  #v-dev{grid-template-columns:1fr 360px}#v-dev .tree-p{display:none}
+  #v-doc{grid-template-columns:1fr 260px}#v-doc .outline-p{display:none}
+  .ctl .lbl{display:none}
+}
+</style>
+</head>
+<body>
+<div id="particles"></div>
+
+<header>
+  <div class="logo"><span class="mascot" id="mascot">💼</span><span>Looks<b>Busy</b></span></div>
+  <nav class="tabs" id="tabs">
+    <button class="tab" data-mode="dev" data-i18n="m_dev"></button>
+    <button class="tab" data-mode="data" data-i18n="m_data"></button>
+    <button class="tab" data-mode="doc" data-i18n="m_doc"></button>
+    <button class="tab" data-mode="ai" data-i18n="m_ai"></button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="ctl">
+    <select id="selTheme" title="Theme"></select>
+    <select id="selLang" title="Language">
+      <option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option><option value="zh">中文</option>
+    </select>
+    <select id="selSpeed" title="Speed"></select>
+    <button class="ibtn" id="btnSettings" title="Settings">⚙</button>
+    <button class="ibtn boss" id="btnBoss" title="Boss Key (B)">🚨 <span class="lbl" data-i18n="boss"></span></button>
+    <button class="ibtn" id="btnFs" title="Fullscreen (F / F11)">⛶</button>
+  </div>
+</header>
+
+<main>
+  <!-- DEVELOPER -->
+  <section class="view" id="v-dev">
+    <div class="panel tree-p">
+      <div class="ph"><span data-i18n="explorer"></span></div>
+      <div class="pb tree mono" id="tree"></div>
+    </div>
+    <div class="panel">
+      <div class="etabs" id="etabs"></div>
+      <div id="editor"></div>
+      <div class="docfoot mono"><span id="edPos">Ln 1, Col 1</span><span>UTF-8</span><span id="edLang">TypeScript</span><span style="margin-left:auto">⎇ feature/session-cache</span></div>
+    </div>
+    <div class="devright">
+      <div class="panel">
+        <div class="ph"><span class="dot pulse"></span><span data-i18n="build"></span><span class="r" id="buildTime"></span></div>
+        <div class="pb">
+          <div class="stats">
+            <div class="stat"><div class="k" data-i18n="tests"></div><div class="v good" id="stTests">0</div></div>
+            <div class="stat"><div class="k" data-i18n="coverage"></div><div class="v" id="stCov">0%</div></div>
+            <div class="stat"><div class="k" data-i18n="commits"></div><div class="v" id="stCommits">0</div></div>
+          </div>
+          <div class="minibar"><i id="stBar" style="width:0"></i></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span data-i18n="terminal"></span><span class="r mono">zsh — npm run dev</span></div>
+        <div class="pb" id="term"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section class="view" id="v-data">
+    <div class="alertbar" id="anomaly">⚠ <span data-i18n="anomaly"></span></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="panel" style="grid-row:2/4">
+      <div class="ph"><span data-i18n="trend"></span><span class="r legend"><span style="--c:var(--accent)">API</span><span style="--c:var(--accent2)">Batch</span><span style="--c:var(--good)">Stream</span></span></div>
+      <div class="cwrap"><canvas id="cLine"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span data-i18n="dist"></span></div>
+      <div class="cwrap"><canvas id="cBar"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span data-i18n="jobs"></span></div>
+      <div class="pb"><table class="jobs mono" id="jobs"></table></div>
+    </div>
+    <div class="panel statusbar">
+      <span class="spin"></span><span class="mono" id="batchTxt"></span>
+      <div class="prog"><i id="batchProg" style="width:0"></i></div>
+      <span class="mono" id="batchPct">0%</span>
+    </div>
+  </section>
+
+  <!-- DOCUMENT -->
+  <section class="view" id="v-doc">
+    <div class="panel outline-p">
+      <div class="ph"><span data-i18n="outline"></span></div>
+      <div class="pb outline" id="outline"></div>
+    </div>
+    <div class="panel">
+      <div class="paperwrap" id="paperwrap"><div class="paper" id="paper"></div></div>
+      <div class="docfoot"><span id="docWords"></span><span id="docSaved"></span><span style="margin-left:auto" id="docEditing"></span></div>
+    </div>
+    <div class="docright">
+      <div class="panel">
+        <div class="ph"><span data-i18n="comments"></span><span class="r" id="cmtCount">0</span></div>
+        <div class="pb" id="comments"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span data-i18n="refs"></span></div>
+        <div class="pb refs" id="refs"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI LAB -->
+  <section class="view" id="v-ai">
+    <div class="panel">
+      <div class="ph"><span data-i18n="loss"></span><span class="r legend"><span style="--c:var(--accent)" data-i18n="train"></span><span style="--c:var(--accent2)" data-i18n="val"></span></span></div>
+      <div class="cwrap"><canvas id="cLoss"></canvas></div>
+    </div>
+    <div class="panel aimetrics">
+      <div class="ph"><span class="dot pulse"></span><span class="mono">llm-7b-ft-run-0412</span></div>
+      <div class="pb">
+        <div class="training"><span class="spin"></span><span data-i18n="training"></span></div>
+        <div class="minibar"><i id="aiEpochBar" style="width:0"></i></div>
+        <div class="mrow"><span class="k" data-i18n="epoch"></span><span class="v" id="aiEpoch"></span></div>
+        <div class="mrow"><span class="k" data-i18n="step"></span><span class="v" id="aiStep"></span></div>
+        <div class="mrow"><span class="k" data-i18n="lr"></span><span class="v" id="aiLr"></span></div>
+        <div class="mrow"><span class="k">Loss</span><span class="v" id="aiLoss"></span></div>
+        <div class="mrow"><span class="k" data-i18n="tps"></span><span class="v" id="aiTps"></span></div>
+        <div class="mrow"><span class="k" data-i18n="eta"></span><span class="v" id="aiEta"></span></div>
+        <div style="margin-top:12px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em" data-i18n="gpu"></div>
+        <div id="gpus"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span data-i18n="logs"></span><span class="r mono">train.py --config configs/ft.yaml</span></div>
+      <div class="pb" id="ailog"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span><span class="dot"></span> <span data-i18n="connected"></span></span>
+  <span id="footMode"></span>
+  <span data-i18n="hint"></span>
+  <div class="r"><span id="footActivity"></span><span id="clock" class="mono"></span></div>
+</footer>
+
+<div id="bossFlash"></div>
+<div id="boss">
+  <div class="h"><span class="spin"></span><span id="bossMsg"></span></div>
+  <div class="sub" id="bossSub"></div>
+  <div class="bp"><i id="bossBar"></i></div>
+</div>
+<div id="fsHint" data-i18n="fsHint"></div>
+
+<div id="modalBg">
+  <div class="modal">
+    <h3>⚙ <span data-i18n="settings"></span></h3>
+    <div class="field col"><label data-i18n="theme"></label><div class="themegrid" id="themeGrid"></div></div>
+    <div class="field"><label data-i18n="language"></label>
+      <select id="sLang"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option><option value="zh">中文</option></select></div>
+    <div class="field"><label data-i18n="defaultMode"></label><select id="sMode"></select></div>
+    <div class="field"><label data-i18n="speed"></label><select id="sSpeed"></select></div>
+    <div class="field"><label data-i18n="autoFs"></label><input type="checkbox" id="sAutoFs"></div>
+    <div class="field"><label data-i18n="sound"></label><input type="checkbox" id="sSound"></div>
+    <div class="field col"><label data-i18n="bossMsgLbl"></label><input type="text" id="sBoss" maxlength="120"></div>
+    <div class="mfoot"><span data-i18n="localNote"></span><button class="btnp" id="btnClose" data-i18n="close"></button></div>
+  </div>
+</div>
+
+<!-- code snippets (plain text, typed out in Developer mode) -->
+<script type="text/plain" id="snip-ts" data-file="sessionService.ts" data-lang="TypeScript">
+import { Redis } from './infra/redis';
+import { logger } from './utils/logger';
+import type { Session } from './types';
+
+// {c0}
+export class SessionService {
+  private cache = new Map<string, Session>();
+  private readonly ttl = 60 * 30;
+
+  constructor(private readonly redis: Redis) {}
+
+  async getSession(userId: string): Promise<Session | null> {
+    if (this.cache.has(userId)) {
+      return this.cache.get(userId) ?? null;
+    }
+    const raw = await this.withRetry(() => this.redis.get(`session:${userId}`));
+    if (!raw) return null;
+    const session = JSON.parse(raw) as Session;
+    this.cache.set(userId, session);
+    return session;
+  }
+
+  // {c1}
+  async withRetry<T>(fn: () => Promise<T>, retries = 3): Promise<T> {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await fn();
+      } catch (err) {
+        if (++attempt > retries) throw err;
+        const delay = 2 ** attempt * 100;
+        logger.warn(`retry ${attempt}/${retries} in ${delay}ms`);
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+
+  // {c6}
+  validate(input: Partial<Session>): boolean {
+    if (!input.userId || !input.expiresAt) return false;
+    return input.expiresAt > Date.now();
+  }
+
+  // {c4}
+  async invalidate(userId: string): Promise<void> {
+    this.cache.delete(userId);
+    await this.redis.del(`session:${userId}`);
+    logger.info(`session invalidated: ${userId}`);
+  }
+}
+</script>
+<script type="text/plain" id="snip-py" data-file="pipeline.py" data-lang="Python">
+import numpy as np
+import pandas as pd
+from dataclasses import dataclass
+from typing import Iterator
+
+BATCH_SIZE = 2048
+
+
+@dataclass
+class Metrics:
+    rows: int = 0
+    errors: int = 0
+    latency_ms: float = 0.0
+
+
+# {c2}
+def normalize(batch: pd.DataFrame) -> pd.DataFrame:
+    numeric = batch.select_dtypes(include=[np.number])
+    batch[numeric.columns] = (numeric - numeric.mean()) / (numeric.std() + 1e-9)
+    return batch.fillna(0)
+
+
+def iter_batches(df: pd.DataFrame, size: int = BATCH_SIZE) -> Iterator[pd.DataFrame]:
+    for start in range(0, len(df), size):
+        yield df.iloc[start:start + size].copy()
+
+
+# {c3}
+def run_pipeline(df: pd.DataFrame) -> Metrics:
+    metrics = Metrics()
+    for i, batch in enumerate(iter_batches(df)):
+        try:
+            out = normalize(batch)
+            metrics.rows += len(out)
+        except ValueError as exc:
+            # {c7}
+            metrics.errors += 1
+            print(f"batch {i} failed: {exc}")
+    return metrics
+
+
+# {c5}
+def summarize(metrics: Metrics) -> dict:
+    total = max(metrics.rows, 1)
+    return {
+        "rows": metrics.rows,
+        "error_rate": round(metrics.errors / total, 6),
+        "latency_ms": round(metrics.latency_ms, 2),
+    }
+</script>
+<script type="text/plain" id="snip-go" data-file="handler.go" data-lang="Go">
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+)
+
+type OrderRequest struct {
+	UserID   string  `json:"user_id"`
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+}
+
+// {c6}
+func (r OrderRequest) Validate() error {
+	if r.UserID == "" || r.Amount <= 0 {
+		return ErrInvalidRequest
+	}
+	return nil
+}
+
+// {c3}
+func (h *Handler) CreateOrder(w http.ResponseWriter, req *http.Request) {
+	ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
+	defer cancel()
+
+	var body OrderRequest
+	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if err := body.Validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		http.Error(w, "db unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	// {c7}
+	defer tx.Rollback()
+
+	order, err := h.repo.Insert(ctx, tx, body)
+	if err != nil {
+		http.Error(w, "insert failed", http.StatusInternalServerError)
+		return
+	}
+	_ = tx.Commit()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(order)
+}
+</script>
+
+<script>
+"use strict";
+/* ================= utilities ================= */
+const $ = (s) => document.querySelector(s);
+const rand = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("looksbusy." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("looksbusy." + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+/* ================= i18n ================= */
+const I18N = {
+  ko: {
+    m_dev: "💻 개발", m_data: "📊 데이터", m_doc: "📝 문서", m_ai: "🧠 AI 연구소",
+    theme: "테마", language: "언어", speed: "연출 속도", slow: "느림", normal: "보통", fast: "빠름",
+    settings: "설정", boss: "긴급", close: "저장하고 닫기", defaultMode: "기본 모드", lastUsed: "마지막 사용 모드",
+    autoFs: "시작 시 자동 전체화면", sound: "사운드 효과 (타이핑 · 알림음)", bossMsgLbl: "Boss Key 메시지",
+    bossDefault: "치명적인 이슈 감지 – 원인 조사 중...",
+    bossSub: ["스택 트레이스 분석 중...", "프로덕션 로그 수집 중...", "영향 범위 확인 중...", "핫픽스 브랜치 준비 중..."],
+    localNote: "모든 설정은 이 브라우저에만 저장됩니다.",
+    explorer: "탐색기", terminal: "터미널", build: "빌드 상태", tests: "테스트 통과", coverage: "커버리지", commits: "커밋",
+    throughput: "처리량 (req/s)", latency: "평균 지연 (ms)", rows: "처리된 행", errors: "오류율",
+    trend: "실시간 트래픽 추이", dist: "시간대별 분포", jobs: "파이프라인 작업",
+    processing: "배치 처리 중", anomaly: "이상 징후 감지 – 자동 보정 적용 중",
+    outline: "개요", comments: "코멘트", refs: "참고 자료", words: "단어", saved: "자동 저장됨", editing: "편집 중",
+    loss: "손실 곡선", train: "학습 Loss", val: "검증 Loss", gpu: "GPU 사용률", epoch: "Epoch", step: "Step",
+    lr: "학습률", eta: "남은 시간", tps: "토큰/초", training: "학습 진행 중...", logs: "학습 로그",
+    connected: "연결됨", hint: "단축키: 1–4 모드 · B 긴급 · F 전체화면", fsHint: "🖱 아무 곳이나 클릭하면 전체화면으로 전환됩니다",
+    active: "활동 감지", idle: "대기", running: "실행 중", done: "완료", queued: "대기",
+    author: "작성자: 나 · 최종 수정: 방금 전",
+    themes: { dark: "다크", light: "라이트", kitty: "키티", retro: "레트로 게임", hearts: "하트", anime: "애니", matrix: "매트릭스" },
+    comments_c: ["사용자 세션 캐시를 초기화한다", "요청 재시도 로직 (지수 백오프)", "배치 단위로 데이터를 정규화한다", "결과를 집계하여 반환한다", "TODO: 엣지 케이스 처리 보강 필요", "성능 최적화를 위해 결과를 캐싱한다", "입력값 유효성 검사", "에러 발생 시 롤백 처리"],
+    logs_t: [["i", "컴파일 완료: {file} ({ms}ms)"], ["d", "의존성 확인 중... {n}개 패키지"], ["o", "테스트 스위트 통과: {n}개"], ["i", "핫 리로드 적용됨: {file}"], ["d", "캐시 적중률 {p}%"], ["o", "DB 마이그레이션 확인 완료"], ["w", "린트 경고 {s}개 – 자동 수정됨"], ["i", "API 응답 시간 {ms}ms"], ["o", "워커 #{s} 작업 완료"], ["i", "번들 최적화: -{s}KB"], ["d", "타입 검사 중... {n}개 파일"]],
+    doc: {
+      titles: ["2027년 상반기 제품 전략 기획안", "신규 서비스 런칭 로드맵", "고객 경험 개선 프로젝트 제안서", "데이터 플랫폼 고도화 계획"],
+      heads: ["배경 및 목적", "현황 분석", "핵심 전략", "실행 계획", "기대 효과", "리스크 및 대응 방안", "일정 및 마일스톤", "결론 및 제언"],
+      sents: ["최근 시장 환경 변화에 따라 기존 전략의 재검토가 필요한 시점이다.", "주요 지표를 분석한 결과, 사용자 유지율이 전 분기 대비 소폭 개선되었다.", "이에 따라 핵심 고객군을 중심으로 한 집중 전략을 제안한다.", "부서 간 협업 체계를 강화하여 실행 속도를 높일 계획이다.", "단기적으로는 운영 효율화에, 중장기적으로는 신규 성장 동력 확보에 집중한다.", "정량적 목표는 분기별 KPI로 관리하며 월간 리뷰를 통해 점검한다.", "특히 데이터 기반 의사결정 문화를 정착시키는 것이 중요하다.", "초기 파일럿 결과를 바탕으로 단계적 확대 적용을 검토한다.", "잠재적 리스크는 사전에 식별하고 대응 시나리오를 마련해 두어야 한다.", "이를 통해 연간 운영 비용을 약 12% 절감할 수 있을 것으로 기대된다.", "고객 피드백을 정기적으로 수집하여 제품 개선 사이클에 반영한다.", "세부 수치는 첨부된 부록 자료를 참고하기 바란다."],
+      cmts: [["김 팀장", "이 부분 수치 근거 한 번 더 확인 부탁드려요."], ["박 매니저", "좋습니다. 일정 부분만 조금 더 구체화하면 될 것 같아요."], ["이 책임", "경쟁사 사례도 하나 추가하면 설득력이 높아질 듯합니다."], ["최 PM", "KPI 정의 표 추가해주실 수 있을까요?"], ["정 선임", "오타 수정했습니다 👍"], ["한 디자이너", "다이어그램은 제가 정리해서 올릴게요."]],
+      refs: ["📄 시장조사 보고서 Q3.pdf", "📊 KPI 대시보드 (실시간)", "📝 고객 인터뷰 요약.docx", "📈 경쟁사 분석 v2.xlsx", "🔗 사내 위키: 전략 가이드"],
+    },
+    ai_t: ["체크포인트 저장됨: ckpt-{s}000", "검증 세트 평가 중...", "그래디언트 클리핑 적용 (norm={g})", "학습률 스케줄러 업데이트", "데이터로더 워커 {s}개 활성", "혼합 정밀도 스케일 조정: {n}", "메모리 단편화 정리 완료"],
+  },
+  en: {
+    m_dev: "💻 Developer", m_data: "📊 Data", m_doc: "📝 Document", m_ai: "🧠 AI Lab",
+    theme: "Theme", language: "Language", speed: "Animation speed", slow: "Slow", normal: "Normal", fast: "Fast",
+    settings: "Settings", boss: "Urgent", close: "Save & close", defaultMode: "Default mode", lastUsed: "Last used mode",
+    autoFs: "Auto fullscreen on start", sound: "Sound effects (typing · alerts)", bossMsgLbl: "Boss Key message",
+    bossDefault: "Critical issue detected – investigating...",
+    bossSub: ["Analyzing stack trace...", "Collecting production logs...", "Assessing blast radius...", "Preparing hotfix branch..."],
+    localNote: "All settings are stored only in this browser.",
+    explorer: "Explorer", terminal: "Terminal", build: "Build status", tests: "Tests passed", coverage: "Coverage", commits: "Commits",
+    throughput: "Throughput (req/s)", latency: "Avg latency (ms)", rows: "Rows processed", errors: "Error rate",
+    trend: "Live traffic trend", dist: "Hourly distribution", jobs: "Pipeline jobs",
+    processing: "Processing batch", anomaly: "Anomaly detected – applying auto-correction",
+    outline: "Outline", comments: "Comments", refs: "References", words: "Words", saved: "All changes saved", editing: "Editing",
+    loss: "Loss curve", train: "Train loss", val: "Val loss", gpu: "GPU utilization", epoch: "Epoch", step: "Step",
+    lr: "Learning rate", eta: "ETA", tps: "Tokens/s", training: "Training in progress...", logs: "Training log",
+    connected: "Connected", hint: "Shortcuts: 1–4 mode · B urgent · F fullscreen", fsHint: "🖱 Click anywhere to enter fullscreen",
+    active: "Active", idle: "Idle", running: "running", done: "done", queued: "queued",
+    author: "Author: me · Last edited: just now",
+    themes: { dark: "Dark", light: "Light", kitty: "Kitty", retro: "Retro Game", hearts: "Hearts", anime: "Anime", matrix: "Matrix" },
+    comments_c: ["Initialize user session cache", "Retry logic with exponential backoff", "Normalize data in batches", "Aggregate results and return", "TODO: harden edge-case handling", "Cache results for performance", "Validate input parameters", "Roll back on failure"],
+    logs_t: [["i", "Compiled {file} in {ms}ms"], ["d", "Resolving dependencies... {n} packages"], ["o", "Test suite passed: {n} tests"], ["i", "Hot reload applied: {file}"], ["d", "Cache hit ratio {p}%"], ["o", "DB migrations verified"], ["w", "{s} lint warnings – auto-fixed"], ["i", "API response time {ms}ms"], ["o", "Worker #{s} finished job"], ["i", "Bundle optimized: -{s}KB"], ["d", "Type checking {n} files..."]],
+    doc: {
+      titles: ["H1 2027 Product Strategy Proposal", "New Service Launch Roadmap", "Customer Experience Improvement Plan", "Data Platform Modernization Plan"],
+      heads: ["Background & Objectives", "Current State Analysis", "Core Strategy", "Execution Plan", "Expected Impact", "Risks & Mitigation", "Timeline & Milestones", "Conclusion"],
+      sents: ["Given recent shifts in the market, it is time to revisit our existing strategy.", "Analysis of key metrics shows a modest quarter-over-quarter improvement in retention.", "We therefore propose a focused strategy centered on our core customer segments.", "Cross-team collaboration will be strengthened to accelerate execution.", "In the short term we focus on operational efficiency, and long term on new growth drivers.", "Quantitative goals will be tracked as quarterly KPIs and reviewed monthly.", "Establishing a data-driven decision-making culture is especially important.", "Based on pilot results, we will consider a phased rollout.", "Potential risks should be identified early, with mitigation scenarios prepared.", "This is expected to reduce annual operating costs by roughly 12%.", "Customer feedback will be collected regularly and fed into the product cycle.", "Please refer to the attached appendix for detailed figures."],
+      cmts: [["Sarah K.", "Can we double-check the source for these numbers?"], ["Mike P.", "Looks good. Just make the timeline a bit more concrete."], ["Jen L.", "Adding a competitor case study would make this stronger."], ["Alex C.", "Could you add a KPI definition table?"], ["Tom R.", "Fixed a couple of typos 👍"], ["Nina D.", "I'll clean up the diagram and upload it."]],
+      refs: ["📄 Market Research Q3.pdf", "📊 KPI Dashboard (live)", "📝 Customer Interview Notes.docx", "📈 Competitor Analysis v2.xlsx", "🔗 Wiki: Strategy Guide"],
+    },
+    ai_t: ["Checkpoint saved: ckpt-{s}000", "Evaluating on validation set...", "Gradient clipping applied (norm={g})", "LR scheduler stepped", "{s} dataloader workers active", "AMP loss scale adjusted: {n}", "Memory defragmentation complete"],
+  },
+  ja: {
+    m_dev: "💻 開発", m_data: "📊 データ", m_doc: "📝 ドキュメント", m_ai: "🧠 AIラボ",
+    theme: "テーマ", language: "言語", speed: "演出速度", slow: "遅い", normal: "普通", fast: "速い",
+    settings: "設定", boss: "緊急", close: "保存して閉じる", defaultMode: "デフォルトモード", lastUsed: "前回のモード",
+    autoFs: "起動時に自動で全画面", sound: "効果音（タイピング・通知音）", bossMsgLbl: "Boss Key メッセージ",
+    bossDefault: "重大な問題を検出 – 調査中...",
+    bossSub: ["スタックトレースを解析中...", "本番ログを収集中...", "影響範囲を確認中...", "ホットフィックスブランチを準備中..."],
+    localNote: "設定はこのブラウザにのみ保存されます。",
+    explorer: "エクスプローラー", terminal: "ターミナル", build: "ビルド状況", tests: "テスト成功", coverage: "カバレッジ", commits: "コミット",
+    throughput: "スループット (req/s)", latency: "平均レイテンシ (ms)", rows: "処理行数", errors: "エラー率",
+    trend: "リアルタイムトラフィック", dist: "時間帯別分布", jobs: "パイプラインジョブ",
+    processing: "バッチ処理中", anomaly: "異常を検知 – 自動補正を適用中",
+    outline: "アウトライン", comments: "コメント", refs: "参考資料", words: "文字", saved: "自動保存済み", editing: "編集中",
+    loss: "損失曲線", train: "学習 Loss", val: "検証 Loss", gpu: "GPU使用率", epoch: "エポック", step: "ステップ",
+    lr: "学習率", eta: "残り時間", tps: "トークン/秒", training: "学習中...", logs: "学習ログ",
+    connected: "接続済み", hint: "ショートカット: 1–4 モード · B 緊急 · F 全画面", fsHint: "🖱 どこかをクリックすると全画面になります",
+    active: "操作中", idle: "待機", running: "実行中", done: "完了", queued: "待機",
+    author: "作成者: 自分 · 最終更新: たった今",
+    themes: { dark: "ダーク", light: "ライト", kitty: "キティ", retro: "レトロゲーム", hearts: "ハート", anime: "アニメ", matrix: "マトリックス" },
+    comments_c: ["ユーザーセッションキャッシュを初期化する", "リトライ処理（指数バックオフ）", "バッチ単位でデータを正規化する", "結果を集計して返す", "TODO: エッジケースの処理を強化する", "パフォーマンスのため結果をキャッシュする", "入力値のバリデーション", "エラー発生時はロールバックする"],
+    logs_t: [["i", "コンパイル完了: {file} ({ms}ms)"], ["d", "依存関係を解決中... {n} パッケージ"], ["o", "テストスイート成功: {n} 件"], ["i", "ホットリロード適用: {file}"], ["d", "キャッシュヒット率 {p}%"], ["o", "DBマイグレーション確認済み"], ["w", "Lint警告 {s} 件 – 自動修正済み"], ["i", "API応答時間 {ms}ms"], ["o", "ワーカー #{s} ジョブ完了"], ["i", "バンドル最適化: -{s}KB"], ["d", "型チェック中... {n} ファイル"]],
+    doc: {
+      titles: ["2027年上期 製品戦略企画書", "新サービス立ち上げロードマップ", "顧客体験改善プロジェクト提案書", "データ基盤高度化計画"],
+      heads: ["背景と目的", "現状分析", "コア戦略", "実行計画", "期待される効果", "リスクと対応策", "スケジュールとマイルストーン", "結論と提言"],
+      sents: ["最近の市場環境の変化を踏まえ、既存戦略を見直す時期に来ている。", "主要指標を分析した結果、継続率は前四半期比でわずかに改善した。", "そこで、コア顧客層を中心とした集中戦略を提案する。", "部門間の連携体制を強化し、実行スピードを高める計画である。", "短期的には業務効率化、中長期的には新たな成長ドライバーの確保に注力する。", "定量目標は四半期KPIとして管理し、月次レビューで確認する。", "特にデータに基づく意思決定文化の定着が重要である。", "パイロットの結果をもとに、段階的な展開を検討する。", "潜在的なリスクは事前に洗い出し、対応シナリオを準備しておく必要がある。", "これにより年間運用コストを約12%削減できると見込まれる。", "顧客フィードバックを定期的に収集し、製品改善サイクルに反映する。", "詳細な数値は添付の付録資料を参照されたい。"],
+      cmts: [["佐藤課長", "この数値の根拠をもう一度確認お願いします。"], ["鈴木さん", "いいですね。スケジュールだけもう少し具体化しましょう。"], ["高橋さん", "競合事例を一つ追加すると説得力が増しそうです。"], ["田中PM", "KPI定義の表を追加できますか？"], ["伊藤さん", "誤字を修正しました 👍"], ["渡辺さん", "図は私の方で整理してアップします。"]],
+      refs: ["📄 市場調査レポート Q3.pdf", "📊 KPIダッシュボード（リアルタイム）", "📝 顧客インタビュー要約.docx", "📈 競合分析 v2.xlsx", "🔗 社内Wiki: 戦略ガイド"],
+    },
+    ai_t: ["チェックポイント保存: ckpt-{s}000", "検証セットで評価中...", "勾配クリッピング適用 (norm={g})", "学習率スケジューラ更新", "データローダーワーカー {s} 個稼働中", "混合精度スケール調整: {n}", "メモリ断片化の整理完了"],
+  },
+  zh: {
+    m_dev: "💻 开发", m_data: "📊 数据", m_doc: "📝 文档", m_ai: "🧠 AI 实验室",
+    theme: "主题", language: "语言", speed: "动画速度", slow: "慢", normal: "中", fast: "快",
+    settings: "设置", boss: "紧急", close: "保存并关闭", defaultMode: "默认模式", lastUsed: "上次使用的模式",
+    autoFs: "启动时自动全屏", sound: "音效（打字 · 提示音）", bossMsgLbl: "Boss Key 消息",
+    bossDefault: "检测到严重问题 – 正在排查...",
+    bossSub: ["正在分析堆栈跟踪...", "正在收集生产日志...", "正在评估影响范围...", "正在准备热修复分支..."],
+    localNote: "所有设置仅保存在此浏览器中。",
+    explorer: "资源管理器", terminal: "终端", build: "构建状态", tests: "测试通过", coverage: "覆盖率", commits: "提交",
+    throughput: "吞吐量 (req/s)", latency: "平均延迟 (ms)", rows: "已处理行数", errors: "错误率",
+    trend: "实时流量趋势", dist: "分时分布", jobs: "管道任务",
+    processing: "正在处理批次", anomaly: "检测到异常 – 正在自动校正",
+    outline: "大纲", comments: "评论", refs: "参考资料", words: "字数", saved: "已自动保存", editing: "编辑中",
+    loss: "损失曲线", train: "训练 Loss", val: "验证 Loss", gpu: "GPU 利用率", epoch: "轮次", step: "步数",
+    lr: "学习率", eta: "剩余时间", tps: "Token/秒", training: "训练进行中...", logs: "训练日志",
+    connected: "已连接", hint: "快捷键: 1–4 切换模式 · B 紧急 · F 全屏", fsHint: "🖱 点击任意位置进入全屏",
+    active: "活跃", idle: "空闲", running: "运行中", done: "完成", queued: "排队",
+    author: "作者: 我 · 最后编辑: 刚刚",
+    themes: { dark: "深色", light: "浅色", kitty: "猫咪", retro: "复古游戏", hearts: "爱心", anime: "动漫", matrix: "矩阵" },
+    comments_c: ["初始化用户会话缓存", "重试逻辑（指数退避）", "按批次规范化数据", "汇总结果并返回", "TODO: 加强边界情况处理", "为提升性能缓存结果", "校验输入参数", "出错时回滚"],
+    logs_t: [["i", "编译完成: {file} ({ms}ms)"], ["d", "正在解析依赖... {n} 个包"], ["o", "测试套件通过: {n} 个"], ["i", "已热重载: {file}"], ["d", "缓存命中率 {p}%"], ["o", "数据库迁移已验证"], ["w", "{s} 个 Lint 警告 – 已自动修复"], ["i", "API 响应时间 {ms}ms"], ["o", "Worker #{s} 任务完成"], ["i", "打包优化: -{s}KB"], ["d", "正在类型检查 {n} 个文件..."]],
+    doc: {
+      titles: ["2027年上半年产品战略规划", "新服务上线路线图", "客户体验改进项目提案", "数据平台升级计划"],
+      heads: ["背景与目标", "现状分析", "核心战略", "执行计划", "预期效果", "风险与应对", "时间表与里程碑", "结论与建议"],
+      sents: ["鉴于近期市场环境的变化，现在是重新审视现有战略的时候了。", "对关键指标的分析显示，用户留存率较上季度略有改善。", "因此，我们建议采取以核心客户群为中心的聚焦战略。", "我们将加强跨部门协作机制，以提升执行速度。", "短期聚焦运营效率，中长期致力于寻找新的增长动力。", "量化目标将作为季度 KPI 进行管理，并通过月度复盘进行检查。", "尤其重要的是建立以数据驱动决策的文化。", "我们将根据试点结果考虑分阶段推广。", "应提前识别潜在风险并准备好应对方案。", "预计每年可降低约 12% 的运营成本。", "定期收集客户反馈，并将其纳入产品改进周期。", "详细数据请参阅附件中的附录资料。"],
+      cmts: [["王经理", "这部分数据的依据能再确认一下吗？"], ["李主管", "不错，时间表再具体一点就好。"], ["张工", "加一个竞品案例会更有说服力。"], ["刘PM", "可以加一个 KPI 定义表吗？"], ["陈同学", "已修正几个错别字 👍"], ["杨设计", "图表我来整理后上传。"]],
+      refs: ["📄 市场调研报告 Q3.pdf", "📊 KPI 仪表盘（实时）", "📝 客户访谈纪要.docx", "📈 竞品分析 v2.xlsx", "🔗 内部 Wiki: 战略指南"],
+    },
+    ai_t: ["检查点已保存: ckpt-{s}000", "正在验证集上评估...", "已应用梯度裁剪 (norm={g})", "学习率调度器已更新", "{s} 个数据加载 worker 运行中", "混合精度缩放已调整: {n}", "内存碎片整理完成"],
+  },
+};
+
+/* ================= themes ================= */
+const THEMES = {
+  dark:   { icon: "🌙", mascot: "💼", parts: [] },
+  light:  { icon: "☀️", mascot: "💼", parts: [] },
+  kitty:  { icon: "🐱", mascot: "🐱", parts: ["🐱", "🎀", "💗", "🐾", "🌸", "😺"] },
+  retro:  { icon: "🕹️", mascot: "🍄", parts: ["🪙", "⭐", "🍄", "🧱", "☁️", "🪙"] },
+  hearts: { icon: "💖", mascot: "💖", parts: ["❤️", "💖", "💕", "💘", "💗", "💓"] },
+  anime:  { icon: "🌸", mascot: "🌸", parts: ["🌸", "✨", "⭐", "🌙", "💫", "🌸"] },
+  matrix: { icon: "🟩", mascot: "🟢", parts: ["0", "1", "ア", "カ", "サ", "1", "0", "ﾐ"] },
+};
+
+/* ================= settings ================= */
+const DEFAULTS = { lang: "ko", theme: "dark", speed: "normal", defaultMode: "last", autoFs: false, sound: false, bossMsg: "" };
+const S = Object.assign({}, DEFAULTS, store.get("settings", {}));
+if (!I18N[S.lang]) S.lang = "ko";
+if (!THEMES[S.theme]) S.theme = "dark";
+const save = () => store.set("settings", S);
+const L = () => I18N[S.lang];
+const t = (k) => (L()[k] !== undefined ? L()[k] : I18N.en[k] !== undefined ? I18N.en[k] : k);
+const MODES = ["dev", "data", "doc", "ai"];
+const SPEEDS = { slow: 0.55, normal: 1, fast: 1.9 };
+
+/* ================= activity / speed ================= */
+let lastInput = performance.now(), activity = 1;
+function factor() { return SPEEDS[S.speed] * activity; }
+function updateActivity(dt) {
+  const since = (performance.now() - lastInput) / 1000;
+  const target = since < 3 ? 1.4 : since > 45 ? 0.65 : 1;
+  activity += (target - activity) * Math.min(1, dt * 1.5);
+}
+
+/* ================= sound ================= */
+let actx = null, lastClick = 0;
+function audio() {
+  if (!S.sound) return null;
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (actx.state === "suspended") actx.resume();
+  return actx;
+}
+function tone(freq, dur, type, gain, when = 0) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq;
+  const t0 = a.currentTime + when;
+  g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function keyClick() {
+  if (!S.sound || document.hidden) return;
+  const now = performance.now(); if (now - lastClick < 45) return; lastClick = now;
+  tone(rand(1500, 2600), 0.025, "square", 0.018);
+}
+function alertSound() { tone(880, 0.18, "sawtooth", 0.06); tone(660, 0.22, "sawtooth", 0.06, 0.2); tone(880, 0.18, "sawtooth", 0.06, 0.45); }
+
+/* ================= theme vars for canvas ================= */
+let C = {};
+function readVars() {
+  const cs = getComputedStyle(document.documentElement);
+  ["--accent", "--accent2", "--good", "--warn", "--bad", "--border", "--muted", "--text", "--panel"].forEach((k) => (C[k.slice(2)] = cs.getPropertyValue(k).trim()));
+}
+function fitCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+function hexA(col, a) {
+  if (col.startsWith("#")) {
+    let h = col.slice(1); if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const n = parseInt(h.slice(0, 6), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  return col;
+}
+function drawGrid(ctx, w, h, pad, min, max, fmtY) {
+  ctx.strokeStyle = hexA(C.border, 0.9); ctx.fillStyle = C.muted; ctx.lineWidth = 1;
+  ctx.font = "10px " + getComputedStyle(document.body).getPropertyValue("--mono");
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + ((h - pad.t - pad.b) * i) / 4;
+    ctx.beginPath(); ctx.setLineDash([3, 4]); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillText(fmtY(max - ((max - min) * i) / 4), 4, y + 3);
+  }
+}
+function drawSeries(ctx, data, color, w, h, pad, min, max, fill, n) {
+  const len = n || data.length, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
+  const X = (i) => pad.l + (iw * i) / Math.max(1, len - 1), Y = (v) => pad.t + ih * (1 - (v - min) / (max - min || 1));
+  ctx.beginPath(); let started = false, firstX = 0, lastX = 0;
+  data.forEach((v, i) => { if (v == null) return; const x = X(i), y = Y(v); if (!started) { ctx.moveTo(x, y); started = true; firstX = x; } else ctx.lineTo(x, y); lastX = x; });
+  if (!started) return;
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
+  if (fill) {
+    ctx.lineTo(lastX, pad.t + ih); ctx.lineTo(firstX, pad.t + ih); ctx.closePath();
+    const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + ih); g.addColorStop(0, hexA(color, 0.28)); g.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = g; ctx.fill();
+  }
+}
+
+/* ================= DEVELOPER MODE ================= */
+const KW = new Set("import from export class private readonly public constructor async await return if else while true false try catch throw const let new type function for in def yield with as None True False package func var defer nil err struct string int float64 bool error void boolean Promise null of raise except range len print dict".split(" "));
+function highlight(src, cmt) {
+  const re = cmt === "#"
+    ? /(#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|\b(\d+(?:\.\d+)?(?:e-?\d+)?)\b|\b([A-Za-z_]\w*)(?=\()|\b([A-Za-z_]\w*)\b/g
+    : /(\/\/.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`[^`]*`?)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\()|\b([A-Za-z_]\w*)\b/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index)); last = re.lastIndex;
+    const s = esc(m[0]);
+    if (m[1]) out += `<span class="t-cm">${s}</span>`;
+    else if (m[2]) out += `<span class="t-str">${s}</span>`;
+    else if (m[3]) out += `<span class="t-num">${s}</span>`;
+    else if (m[4]) out += KW.has(m[4]) ? `<span class="t-kw">${s}</span>` : `<span class="t-fn">${s}</span>`;
+    else out += KW.has(m[5]) ? `<span class="t-kw">${s}</span>` : s;
+    if (m[0].length === 0) re.lastIndex++;
+  }
+  return out + esc(src.slice(last));
+}
+const FILES = ["src/", "  api/", "    handler.go", "    routes.go", "  services/", "    sessionService.ts", "    userService.ts", "  pipeline/", "    pipeline.py", "    features.py", "  utils/", "    logger.ts", "tests/", "  session.spec.ts", "package.json", "tsconfig.json", "README.md"];
+const Dev = {
+  snips: ["snip-ts", "snip-py", "snip-go"], si: 0, text: "", pos: 0, lines: [], cmt: "//",
+  acc: 0, logAcc: 0, pause: 0, statAcc: 0, tests: 1180, cov: 82.4, commits: 37,
+  init() { this.si = ri(0, 2); this.load(); for (let i = 0; i < 14; i++) this.log(); },
+  load() {
+    const el = document.getElementById(this.snips[this.si]);
+    const cm = L().comments_c;
+    this.text = el.textContent.replace(/^\n/, "").replace(/\{c(\d)\}/g, (_, d) => cm[+d]);
+    this.file = el.dataset.file; this.lang = el.dataset.lang; this.cmt = this.lang === "Python" ? "#" : "//";
+    this.pos = 0; this.cur = "";
+    const ed = $("#editor"); ed.innerHTML = ""; this.lineNo = 0; this.newLine();
+    $("#edLang").textContent = this.lang;
+    $("#etabs").innerHTML = this.snips.map((id) => { const f = document.getElementById(id).dataset.file; return `<div class="etab ${f === this.file ? "on" : ""}">${f}${f === this.file ? " ●" : ""}</div>`; }).join("");
+    $("#tree").innerHTML = FILES.map((f) => { const name = f.trim(), dir = name.endsWith("/"); const cls = (dir ? "" : "f ") + (name === this.file ? "cur mod" : ""); return `<div class="${cls}" style="padding-left:${6 + (f.length - f.trimStart().length) * 6}px">${dir ? "▾ 📁" : "📄"} ${name}</div>`; }).join("");
+  },
+  newLine() {
+    const ed = $("#editor"); const prev = ed.querySelector(".curline");
+    if (prev) { prev.classList.remove("curline"); prev.querySelector(".caret")?.remove(); }
+    this.lineNo++; this.cur = "";
+    const d = document.createElement("div"); d.className = "cl curline";
+    d.innerHTML = `<span class="no">${this.lineNo}</span><span class="tx"></span>`;
+    ed.appendChild(d); this.curEl = d.querySelector(".tx"); this.renderCur();
+    ed.scrollTop = ed.scrollHeight;
+  },
+  renderCur() { this.curEl.innerHTML = highlight(this.cur, this.cmt) + '<span class="caret"></span>'; $("#edPos").textContent = `Ln ${this.lineNo}, Col ${this.cur.length + 1}`; },
+  typeChar() {
+    if (this.pos >= this.text.length) { this.pause = 2.5; this.si = (this.si + 1) % this.snips.length; this.needLoad = true; this.commits++; this.log("o", `git commit -m "update ${this.file}"`); return; }
+    let ch = this.text[this.pos++];
+    if (ch === "\n") { this.newLine(); this.pause = Math.random() < 0.25 ? rand(0.2, 0.9) : 0.04; return; }
+    // auto-indent: type leading whitespace in one go
+    if ((ch === " " || ch === "\t") && this.cur.trim() === "") { while (this.text[this.pos] === " " || this.text[this.pos] === "\t") ch += this.text[this.pos++]; }
+    this.cur += ch; this.renderCur(); keyClick();
+    if (ch === "." || ch === "(") this.pause = rand(0.05, 0.3); // "thinking"
+  },
+  log(lv, msg) {
+    if (!msg) { const tpl = pick(L().logs_t); lv = tpl[0]; msg = fillTpl(tpl[1]); }
+    const term = $("#term"), d = document.createElement("div");
+    const ts = new Date().toTimeString().slice(0, 8);
+    d.innerHTML = `<span class="lv-d">${ts}</span> <span class="lv-${lv}">${{ i: "INFO", d: "DEBUG", o: " OK ", w: "WARN", e: "ERR " }[lv]}</span> ${esc(msg)}`;
+    term.appendChild(d); while (term.children.length > 220) term.firstChild.remove();
+    term.scrollTop = term.scrollHeight;
+  },
+  update(dt) {
+    const f = factor();
+    if (this.pause > 0) { this.pause -= dt * f; }
+    else {
+      if (this.needLoad) { this.needLoad = false; this.load(); }
+      this.acc += dt * f * 24 * rand(0.6, 1.4);
+      while (this.acc >= 1 && this.pause <= 0 && !this.needLoad) { this.acc -= 1; this.typeChar(); }
+      if (this.pause > 0) this.acc = 0;
+    }
+    this.logAcc += dt * f * rand(0.5, 3.2);
+    if (this.logAcc >= 1) { this.logAcc = 0; this.log(); }
+    this.statAcc += dt * f;
+    if (this.statAcc > 1.2) {
+      this.statAcc = 0; this.tests += ri(0, 3); this.cov = clamp(this.cov + rand(-0.05, 0.12), 70, 97.5);
+      $("#stTests").textContent = fmt(this.tests); $("#stCov").textContent = this.cov.toFixed(1) + "%"; $("#stCommits").textContent = this.commits;
+      $("#stBar").style.width = ((this.pos / Math.max(1, this.text.length)) * 100).toFixed(1) + "%";
+      $("#buildTime").textContent = `✓ ${(rand(1.8, 4.2)).toFixed(1)}s`;
+    }
+  },
+};
+function fillTpl(s) {
+  return s.replace(/\{file\}/g, () => pick(["src/services/sessionService.ts", "src/api/handler.go", "src/pipeline/pipeline.py", "src/utils/logger.ts", "src/api/routes.go", "src/services/userService.ts"]))
+    .replace(/\{ms\}/g, () => ri(12, 480)).replace(/\{n\}/g, () => ri(24, 900)).replace(/\{p\}/g, () => rand(86, 99.6).toFixed(1))
+    .replace(/\{s\}/g, () => ri(1, 9)).replace(/\{g\}/g, () => rand(0.6, 1.0).toFixed(3));
+}
+
+/* ================= DATA MODE ================= */
+const Data = {
+  kpi: [], series: [[], [], []], bars: [], barT: [], acc: 0, kAcc: 0, jobs: [], batch: 0, total: 480, anomT: rand(20, 40), anomShow: 0,
+  init() {
+    this.kpi = [
+      { k: "throughput", v: 12480, step: 260, min: 9000, max: 16000, f: (v) => fmt(v) },
+      { k: "latency", v: 84, step: 6, min: 40, max: 160, f: (v) => v.toFixed(1), inv: true },
+      { k: "rows", v: 48213904, step: 0, f: (v) => fmt(v) },
+      { k: "errors", v: 0.42, step: 0.05, min: 0.05, max: 1.4, f: (v) => v.toFixed(2) + "%", inv: true },
+    ];
+    this.kpi.forEach((o) => (o.prev = o.v));
+    for (let s = 0; s < 3; s++) { let v = [60, 40, 25][s]; for (let i = 0; i < 60; i++) { v = clamp(v + rand(-6, 6), 5, 95); this.series[s].push(v); } }
+    for (let i = 0; i < 24; i++) { const b = 30 + 50 * Math.sin((i / 24) * Math.PI) + rand(-8, 8); this.bars.push(b); this.barT.push(b); }
+    const names = ["etl.user_events", "feat.build_v3", "agg.daily_kpi", "dedup.orders", "sync.warehouse", "score.churn_model"];
+    this.jobs = names.map((n) => ({ n, p: rand(0, 100), sp: rand(4, 14) }));
+    this.batch = ri(20, 120);
+    this.renderKpi(true);
+  },
+  renderKpi(first) {
+    const box = $("#kpis");
+    if (first || !box.children.length) box.innerHTML = this.kpi.map((o, i) => `<div class="panel kpi"><div class="k">${t(o.k)}</div><div class="v" id="kv${i}"></div><div class="d" id="kd${i}"></div></div>`).join("");
+    this.kpi.forEach((o, i) => {
+      $("#kv" + i).textContent = o.f(o.v);
+      const d = o.prev ? ((o.v - o.prev) / o.prev) * 100 : 0, good = o.inv ? d <= 0 : d >= 0;
+      const el = $("#kd" + i); el.className = "d " + (good ? "up" : "down"); el.textContent = (d >= 0 ? "▲ " : "▼ ") + Math.abs(d).toFixed(2) + "%";
+    });
+  },
+  update(dt) {
+    const f = factor();
+    this.kAcc += dt * f;
+    if (this.kAcc > 0.8) {
+      this.kAcc = 0;
+      this.kpi.forEach((o) => { o.prev = o.v; if (o.k === "rows") o.v += ri(8000, 26000) * f; else o.v = clamp(o.v + rand(-o.step, o.step), o.min, o.max); });
+      this.renderKpi();
+      this.jobs.forEach((j) => { j.p += j.sp * rand(0.3, 1.2); if (j.p >= 100) { j.p = j.p > 115 ? 0 : 100; if (j.p === 0) j.sp = rand(4, 14); } });
+      $("#jobs").innerHTML = this.jobs.map((j) => { const st = j.p >= 100 ? t("done") : j.p < 2 ? t("queued") : t("running"); const c = j.p >= 100 ? "var(--good)" : "var(--accent)"; return `<tr><td>${j.n}</td><td style="color:${c}">${st}</td><td><div class="minibar" style="margin:0"><i style="width:${Math.min(100, j.p).toFixed(0)}%"></i></div></td></tr>`; }).join("");
+      this.batch += 1; if (this.batch > this.total) { this.batch = 1; this.total = ri(300, 900); }
+      $("#batchTxt").textContent = `${t("processing")} ${String(this.batch).padStart(3, "0")}/${this.total}...`;
+      const pct = (this.batch / this.total) * 100; $("#batchProg").style.width = pct + "%"; $("#batchPct").textContent = pct.toFixed(1) + "%";
+    }
+    this.acc += dt * f;
+    if (this.acc > 0.6) {
+      this.acc = 0;
+      this.series.forEach((s) => { s.push(clamp(s[s.length - 1] + rand(-7, 7), 5, 95)); s.shift(); });
+      const i = ri(0, 23); this.barT[i] = clamp(this.barT[i] + rand(-15, 15), 8, 98);
+    }
+    for (let i = 0; i < 24; i++) this.bars[i] += (this.barT[i] - this.bars[i]) * Math.min(1, dt * 3);
+    // anomaly banner
+    this.anomT -= dt; if (this.anomT <= 0) { this.anomT = rand(25, 55); this.anomShow = 3.5; $("#anomaly").classList.add("show"); tone(520, 0.15, "triangle", 0.04); }
+    if (this.anomShow > 0) { this.anomShow -= dt; if (this.anomShow <= 0) $("#anomaly").classList.remove("show"); }
+    this.draw();
+  },
+  draw() {
+    let { ctx, w, h } = fitCanvas($("#cLine")); ctx.clearRect(0, 0, w, h);
+    const pad = { l: 34, r: 8, t: 10, b: 14 };
+    drawGrid(ctx, w, h, pad, 0, 100, (v) => Math.round(v * 150));
+    [C.accent, C.accent2, C.good].forEach((c, i) => drawSeries(ctx, this.series[i], c, w, h, pad, 0, 100, i === 0));
+    ({ ctx, w, h } = fitCanvas($("#cBar"))); ctx.clearRect(0, 0, w, h);
+    const bw = (w - 20) / 24;
+    this.bars.forEach((b, i) => {
+      const bh = ((h - 22) * b) / 100, x = 10 + i * bw, y = h - 14 - bh;
+      const g = ctx.createLinearGradient(0, y, 0, h - 14); g.addColorStop(0, C.accent); g.addColorStop(1, hexA(C.accent2, 0.5));
+      ctx.fillStyle = g; ctx.fillRect(x + 1.5, y, Math.max(1, bw - 3), bh);
+      if (i % 4 === 0) { ctx.fillStyle = C.muted; ctx.font = "9px sans-serif"; ctx.fillText(String(i).padStart(2, "0"), x + 1, h - 3); }
+    });
+  },
+};
+
+/* ================= DOCUMENT MODE ================= */
+const Doc = {
+  blocks: [], actions: [], el: null, text: "", acc: 0, pause: 0, words: 0, cmtT: 6, cmts: 0, heads: [], hi: 0,
+  init() { this.newDoc(); this.renderSide(); },
+  newDoc() {
+    const d = L().doc; this.heads = d.heads.slice(); this.hi = 0; this.words = 0;
+    $("#paper").innerHTML = `<h1></h1><div class="meta">${t("author")}</div>`;
+    this.queue = [{ tag: "h1", text: pick(d.titles), target: $("#paper h1") }];
+    this.heads.forEach((hd, i) => {
+      this.queue.push({ tag: "h2", text: `${i + 1}. ${hd}`, hi: i });
+      for (let p = 0, np = ri(1, 2); p < np; p++) { const ss = []; for (let s = 0, n = ri(2, 4); s < n; s++) ss.push(pick(d.sents)); this.queue.push({ tag: "p", text: ss.join(S.lang === "en" ? " " : S.lang === "ko" ? " " : "") }); }
+    });
+    $("#outline").innerHTML = this.heads.map((h, i) => `<div id="ol${i}">${i + 1}. ${esc(h)}</div>`).join("");
+    this.nextBlock();
+  },
+  nextBlock() {
+    if (this.el) this.el.textContent = this.text;
+    const b = this.queue.shift();
+    if (!b) { this.pause = 6; this.restart = true; return; }
+    this.el = b.target || document.createElement(b.tag);
+    if (!b.target) $("#paper").appendChild(this.el);
+    if (b.hi !== undefined) { document.querySelectorAll(".outline div").forEach((d) => d.classList.remove("on")); $("#ol" + b.hi)?.classList.add("on"); }
+    this.text = "";
+    // build actions with occasional typos (type wrong letters, then backspace)
+    this.actions = [];
+    const typoPool = S.lang === "en" ? "asdfghjklqwertyuiop" : S.lang === "ko" ? "ㅁㄴㅇㄹ가나다라마바" : S.lang === "ja" ? "あいうえおかきくけこ" : "的一是不了人我在有他";
+    for (const ch of b.text) {
+      if (b.tag === "p" && Math.random() < 0.012) { const n = ri(1, 3); for (let i = 0; i < n; i++) this.actions.push(["+", pick(typoPool)]); this.actions.push(["~", 0.35]); for (let i = 0; i < n; i++) this.actions.push(["-"]); }
+      this.actions.push(["+", ch]);
+    }
+    this.pause = b.tag === "h2" ? 0.8 : 0.35;
+  },
+  render() { this.el.innerHTML = esc(this.text) + '<span class="caret"></span>'; },
+  step() {
+    const a = this.actions.shift();
+    if (!a) { this.nextBlock(); return; }
+    if (a[0] === "+") { this.text += a[1]; if (a[1] === " ") this.words++; keyClick(); if (/[.。,，、!?]/.test(a[1])) this.pause = rand(0.15, 0.6); }
+    else if (a[0] === "-") { this.text = Array.from(this.text).slice(0, -1).join(""); this.pause = 0.08; }
+    else if (a[0] === "~") this.pause = a[1];
+    this.render();
+    const pw = $("#paperwrap"); if (pw.scrollHeight - pw.scrollTop - pw.clientHeight < 260) pw.scrollTop = pw.scrollHeight;
+  },
+  addComment() {
+    const [who, body] = pick(L().doc.cmts), colors = ["#f06595", "#5c7cfa", "#20c997", "#fab005", "#845ef7", "#ff922b"];
+    const d = document.createElement("div"); d.className = "cmt";
+    const now = new Date(); const tm = now.getHours().toString().padStart(2, "0") + ":" + now.getMinutes().toString().padStart(2, "0");
+    d.innerHTML = `<div class="who"><span class="av" style="background:${pick(colors)}">${esc(Array.from(who)[0])}</span>${esc(who)}<span class="time">${tm}</span></div><div class="body">${esc(body)}</div>`;
+    const box = $("#comments"); box.prepend(d); while (box.children.length > 8) box.lastChild.remove();
+    this.cmts++; $("#cmtCount").textContent = this.cmts; tone(1320, 0.08, "sine", 0.03);
+  },
+  renderSide() {
+    $("#refs").innerHTML = L().doc.refs.map((r) => `<div>${esc(r)}</div>`).join("");
+    $("#docEditing").textContent = "✎ " + t("editing");
+  },
+  update(dt) {
+    const f = factor();
+    if (this.pause > 0) this.pause -= dt * f;
+    else {
+      if (this.restart) { this.restart = false; this.el = null; this.newDoc(); return; }
+      this.acc += dt * f * (S.lang === "en" ? 18 : 9) * rand(0.6, 1.4);
+      while (this.acc >= 1 && this.pause <= 0) { this.acc -= 1; this.step(); }
+      if (this.pause > 0) this.acc = 0;
+    }
+    this.cmtT -= dt * f; if (this.cmtT <= 0) { this.cmtT = rand(14, 32); this.addComment(); }
+    const chars = $("#paper").textContent.length;
+    $("#docWords").textContent = `${t("words")}: ${fmt(S.lang === "en" ? this.words + 40 : chars)}`;
+    $("#docSaved").textContent = "☁ " + t("saved");
+  },
+};
+
+/* ================= AI LAB MODE ================= */
+const AI = {
+  train: [], val: [], step: 0, epoch: 1, epochs: 12, stepsPer: 1800, acc: 0, logAcc: 0, uiAcc: 0, gpu: [], eta: 0,
+  init() {
+    this.step = ri(4000, 9000); this.epoch = Math.floor(this.step / this.stepsPer) + 1;
+    for (let i = 0; i < 120; i++) this.pushPoint(this.step - (120 - i) * 25);
+    this.gpu = [0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ u: rand(88, 99), m: rand(62, 76), tp: ri(64, 79) }));
+    $("#gpus").innerHTML = this.gpu.map((g, i) => `<div class="gpu"><div class="top"><span>GPU${i} · A100 80GB</span><span id="gu${i}"></span></div><div class="bar"><i id="gb${i}"></i></div></div>`).join("");
+    for (let i = 0; i < 10; i++) this.log();
+  },
+  lossAt(s) { return 2.3 * Math.exp(-s / 6000) + 0.42 + 0.08 * Math.exp(-s / 900); },
+  pushPoint(s) {
+    const l = this.lossAt(s) + rand(-0.06, 0.06) * (0.4 + this.lossAt(s) / 3);
+    this.train.push(l); this.val.push(this.train.length % 8 === 0 ? this.lossAt(s) + 0.05 + rand(-0.02, 0.02) : null);
+    if (this.train.length > 600) { this.train = this.train.filter((_, i) => i % 2 === 0); this.val = this.val.filter((_, i) => i % 2 === 0); }
+  },
+  lr() { const total = this.epochs * this.stepsPer; return 2e-5 * 0.5 * (1 + Math.cos(Math.PI * Math.min(1, this.step / total))) + 1e-7; },
+  log(msg) {
+    const box = $("#ailog"), d = document.createElement("div");
+    if (!msg) {
+      if (Math.random() < 0.22) msg = `<span class="lv-o">» ${esc(fillTpl(pick(L().ai_t)))}</span>`;
+      else msg = `<span class="lv-d">[E${this.epoch}/${this.epochs}]</span> step <span class="lv-i">${this.step}</span> | loss <span class="lv-w">${(this.train[this.train.length - 1] || 0).toFixed(4)}</span> | lr ${this.lr().toExponential(2)} | ${fmt(this.tps || 41000)} tok/s | grad_norm ${rand(0.4, 1.1).toFixed(3)}`;
+    }
+    d.innerHTML = msg; box.appendChild(d); while (box.children.length > 200) box.firstChild.remove(); box.scrollTop = box.scrollHeight;
+  },
+  update(dt) {
+    const f = factor();
+    this.acc += dt * f * 6;
+    while (this.acc >= 1) {
+      this.acc -= 1; this.step += 25; this.pushPoint(this.step);
+      const e = Math.floor(this.step / this.stepsPer) + 1;
+      if (e !== this.epoch) { this.epoch = e > this.epochs ? 1 : e; if (e > this.epochs) { this.step = 0; this.train = []; this.val = []; } this.log(`<span class="lv-o">✔ Epoch ${this.epoch - 1 || this.epochs} complete — val_loss ${(this.lossAt(this.step) + 0.05).toFixed(4)}</span>`); }
+    }
+    this.logAcc += dt * f * rand(0.8, 3); if (this.logAcc >= 1) { this.logAcc = 0; this.log(); }
+    this.uiAcc += dt; if (this.uiAcc > 0.7) {
+      this.uiAcc = 0; this.tps = rand(38000, 44500) * Math.min(1.2, f);
+      const inEp = this.step % this.stepsPer;
+      $("#aiEpoch").textContent = `${this.epoch} / ${this.epochs}`;
+      $("#aiStep").textContent = `${fmt(this.step)}`;
+      $("#aiLr").textContent = this.lr().toExponential(2);
+      $("#aiLoss").textContent = (this.train[this.train.length - 1] || 0).toFixed(4);
+      $("#aiTps").textContent = fmt(this.tps);
+      const remain = (this.epochs * this.stepsPer - this.step) * 1.7; const hh = Math.floor(remain / 3600), mm = Math.floor((remain % 3600) / 60), ss = Math.floor(remain % 60);
+      $("#aiEta").textContent = `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s`;
+      $("#aiEpochBar").style.width = ((inEp / this.stepsPer) * 100).toFixed(1) + "%";
+      this.gpu.forEach((g, i) => { g.u = clamp(g.u + rand(-3, 3), 82, 100); g.tp = clamp(g.tp + ri(-1, 1), 60, 83); $("#gb" + i).style.width = g.u.toFixed(0) + "%"; $("#gu" + i).textContent = `${g.u.toFixed(0)}% · ${g.m.toFixed(0)}GB · ${g.tp}°C`; });
+    }
+    this.draw();
+  },
+  draw() {
+    const { ctx, w, h } = fitCanvas($("#cLoss")); ctx.clearRect(0, 0, w, h);
+    const pad = { l: 40, r: 10, t: 12, b: 16 };
+    const vals = this.train.concat(this.val.filter((v) => v != null));
+    const max = Math.max(...vals, 1) * 1.05, min = Math.max(0, Math.min(...vals) * 0.9);
+    drawGrid(ctx, w, h, pad, min, max, (v) => v.toFixed(2));
+    drawSeries(ctx, this.train, C.accent, w, h, pad, min, max, true);
+    drawSeries(ctx, this.val, C.accent2, w, h, pad, min, max, false, this.train.length);
+    // current point glow
+    const n = this.train.length; if (n) {
+      const x = w - pad.r, y = pad.t + (h - pad.t - pad.b) * (1 - (this.train[n - 1] - min) / (max - min));
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fillStyle = C.accent; ctx.shadowColor = C.accent; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+    }
+  },
+};
+
+/* ================= app shell ================= */
+const MODULES = { dev: Dev, data: Data, doc: Doc, ai: AI };
+let mode = S.defaultMode !== "last" && MODES.includes(S.defaultMode) ? S.defaultMode : store.get("lastMode", "dev");
+if (!MODES.includes(mode)) mode = "dev";
+
+function setMode(m) {
+  if (!MODES.includes(m)) return;
+  mode = m; store.set("lastMode", m);
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "v-" + m));
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
+  $("#footMode").textContent = t("m_" + m);
+}
+
+function applyI18n() {
+  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : S.lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  $("#selSpeed").innerHTML = ["slow", "normal", "fast"].map((k) => `<option value="${k}">⏱ ${t(k)}</option>`).join("");
+  $("#sSpeed").innerHTML = ["slow", "normal", "fast"].map((k) => `<option value="${k}">${t(k)}</option>`).join("");
+  $("#sMode").innerHTML = `<option value="last">${t("lastUsed")}</option>` + MODES.map((m) => `<option value="${m}">${t("m_" + m)}</option>`).join("");
+  $("#selTheme").innerHTML = Object.keys(THEMES).map((k) => `<option value="${k}">${THEMES[k].icon} ${t("themes")[k]}</option>`).join("");
+  $("#themeGrid").innerHTML = Object.keys(THEMES).map((k) => `<button data-theme-pick="${k}"><span class="e">${THEMES[k].icon}</span>${t("themes")[k]}</button>`).join("");
+  $("#sBoss").placeholder = t("bossDefault");
+  syncControls();
+  $("#footMode").textContent = t("m_" + mode);
+}
+function syncControls() {
+  $("#selLang").value = S.lang; $("#sLang").value = S.lang;
+  $("#selSpeed").value = S.speed; $("#sSpeed").value = S.speed;
+  $("#selTheme").value = S.theme; $("#sMode").value = S.defaultMode;
+  $("#sAutoFs").checked = S.autoFs; $("#sSound").checked = S.sound; $("#sBoss").value = S.bossMsg;
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.classList.toggle("on", b.dataset.themePick === S.theme));
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = S.theme;
+  const th = THEMES[S.theme];
+  $("#mascot").textContent = th.mascot;
+  const box = $("#particles"); box.innerHTML = "";
+  const n = S.theme === "matrix" ? 34 : th.parts.length ? 22 : 0;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("span"); s.textContent = pick(th.parts);
+    s.style.left = rand(0, 100) + "vw"; s.style.fontSize = (S.theme === "matrix" ? rand(12, 20) : rand(14, 30)) + "px";
+    const dur = S.theme === "matrix" ? rand(6, 16) : rand(14, 32);
+    s.style.animationDuration = dur + "s"; s.style.animationDelay = -rand(0, dur) + "s";
+    box.appendChild(s);
+  }
+  syncControls();
+  requestAnimationFrame(readVars);
+}
+
+function setLang(l) {
+  S.lang = l; save(); applyI18n();
+  // regenerate localized content
+  $("#term").innerHTML = ""; for (let i = 0; i < 8; i++) Dev.log();
+  Dev.load(); Doc.el = null; Doc.newDoc(); Doc.renderSide(); Data.renderKpi(true);
+  $("#comments").innerHTML = ""; Doc.cmts = 0; $("#cmtCount").textContent = "0"; Doc.addComment();
+}
+
+/* fullscreen */
+function isFs() { return !!document.fullscreenElement; }
+function toggleFs() {
+  if (isFs()) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => { $("#btnFs").textContent = isFs() ? "🗗" : "⛶"; });
+
+/* boss key */
+let bossTimer = null, bossSubTimer = null;
+function bossKey() {
+  const box = $("#boss");
+  $("#bossMsg").textContent = S.bossMsg.trim() || t("bossDefault");
+  const subs = t("bossSub"); let i = 0; $("#bossSub").innerHTML = "";
+  const addSub = () => { if (i < subs.length) { $("#bossSub").innerHTML += `&gt; ${esc(subs[i++])}<br>`; } };
+  addSub(); clearInterval(bossSubTimer); bossSubTimer = setInterval(addSub, 1100);
+  const bar = $("#bossBar"); bar.style.transition = "none"; bar.style.width = "0";
+  requestAnimationFrame(() => { bar.style.transition = "width 5.2s linear"; bar.style.width = "100%"; });
+  box.classList.add("show"); $("#bossFlash").classList.add("show"); setTimeout(() => $("#bossFlash").classList.remove("show"), 900);
+  alertSound();
+  if (mode === "dev") { Dev.log("e", "FATAL: " + (S.bossMsg.trim() || t("bossDefault"))); Dev.log("w", "Attaching debugger to pid " + ri(2000, 9999) + "..."); }
+  if (mode === "ai") AI.log(`<span class="lv-e">!! ${esc(S.bossMsg.trim() || t("bossDefault"))}</span>`);
+  clearTimeout(bossTimer); bossTimer = setTimeout(() => { box.classList.remove("show"); clearInterval(bossSubTimer); }, 5400);
+}
+
+/* events */
+document.getElementById("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) setMode(b.dataset.mode); });
+$("#selLang").addEventListener("change", (e) => setLang(e.target.value));
+$("#sLang").addEventListener("change", (e) => setLang(e.target.value));
+$("#selSpeed").addEventListener("change", (e) => { S.speed = e.target.value; save(); syncControls(); });
+$("#sSpeed").addEventListener("change", (e) => { S.speed = e.target.value; save(); syncControls(); });
+$("#selTheme").addEventListener("change", (e) => { S.theme = e.target.value; save(); applyTheme(); });
+$("#themeGrid").addEventListener("click", (e) => { const b = e.target.closest("[data-theme-pick]"); if (b) { S.theme = b.dataset.themePick; save(); applyTheme(); } });
+$("#sMode").addEventListener("change", (e) => { S.defaultMode = e.target.value; save(); });
+$("#sAutoFs").addEventListener("change", (e) => { S.autoFs = e.target.checked; save(); });
+$("#sSound").addEventListener("change", (e) => { S.sound = e.target.checked; save(); if (S.sound) tone(1000, 0.08, "sine", 0.05); });
+$("#sBoss").addEventListener("input", (e) => { S.bossMsg = e.target.value; save(); });
+$("#btnSettings").addEventListener("click", () => { syncControls(); $("#modalBg").classList.add("show"); });
+$("#btnClose").addEventListener("click", () => $("#modalBg").classList.remove("show"));
+$("#modalBg").addEventListener("click", (e) => { if (e.target.id === "modalBg") $("#modalBg").classList.remove("show"); });
+$("#btnBoss").addEventListener("click", bossKey);
+$("#btnFs").addEventListener("click", toggleFs);
+
+["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, () => (lastInput = performance.now()), { passive: true }));
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F11") { e.preventDefault(); toggleFs(); return; }
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape" && $("#modalBg").classList.contains("show")) { $("#modalBg").classList.remove("show"); return; }
+  if (/^[1-4]$/.test(e.key)) setMode(MODES[+e.key - 1]);
+  else if (e.key === "b" || e.key === "B") bossKey();
+  else if (e.key === "f" || e.key === "F") toggleFs();
+});
+window.addEventListener("resize", () => { if (mode === "data") Data.draw(); if (mode === "ai") AI.draw(); });
+
+/* auto fullscreen: browsers need a user gesture, so arm it on the first click */
+if (S.autoFs) {
+  $("#fsHint").classList.add("show");
+  const go = () => { $("#fsHint").classList.remove("show"); if (!isFs()) toggleFs(); window.removeEventListener("pointerdown", go, true); };
+  window.addEventListener("pointerdown", go, true);
+}
+
+/* clock */
+function tickClock() {
+  $("#clock").textContent = new Date().toLocaleTimeString(S.lang === "zh" ? "zh-CN" : S.lang, { hour12: false });
+  const act = activity > 1.15 ? "⚡ " + t("active") : activity < 0.85 ? "💤 " + t("idle") : "● " + t("active");
+  $("#footActivity").textContent = act;
+}
+setInterval(tickClock, 1000);
+
+/* boot */
+applyTheme(); applyI18n(); readVars();
+Dev.init(); Data.init(); Doc.init(); AI.init(); Doc.addComment();
+setMode(mode); tickClock();
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  updateActivity(dt);
+  try { MODULES[mode].update(dt); } catch (err) { console.error(err); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
