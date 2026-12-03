@@ -17,6 +17,7 @@
     --highlight: rgba(234, 179, 8, 0.25);
     --highlight-line: rgba(59, 130, 246, 0.22);
     --danger: #ef4444;
+    --success: #10b981;
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   }
 
@@ -93,7 +94,7 @@
   .viewer-scroll {
     flex: 1; overflow: auto; position: relative;
     font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
-    overflow-anchor: none; /* JS 앵커링으로 직접 정밀 제어 */
+    overflow-anchor: none;
   }
 
   /* Line Table */
@@ -144,13 +145,25 @@
 
   /* Search Drawer */
   .search-pane {
-    width: 380px; border-left: 1px solid var(--border);
+    width: 400px; border-left: 1px solid var(--border);
     background: var(--panel); display: none; flex-direction: column;
   }
   .search-pane.open { display: flex; }
   .search-header {
     padding: 8px 10px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .search-status-dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--success); margin-right: 5px;
+  }
+  .search-status-dot.scanning {
+    background: #f59e0b;
+    animation: pulse 0.9s infinite alternate;
+  }
+  @keyframes pulse {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
   }
   .search-list {
     flex: 1; overflow-y: auto; padding: 6px;
@@ -164,6 +177,9 @@
   .search-item-preview {
     color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .search-more-hint {
+    text-align: center; padding: 8px; color: var(--muted); font-size: 11px; font-family: var(--mono);
+  }
   mark { background: var(--highlight); color: #fde047; border-radius: 2px; padding: 0 1px; }
 
   /* Drop Overlay */
@@ -176,15 +192,45 @@
   .drop-zone.hidden { display: none; }
   .drop-zone.dragover { border-color: var(--accent); background: rgba(30, 58, 138, 0.25); }
 
-  /* Bottom Navigation Bar */
+  /* Bottom Navigation Bar & Slider Tooltip */
   .footer {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
     padding: 6px 12px; background: var(--panel); border-top: 1px solid var(--border);
-    font-size: 12px;
+    font-size: 12px; position: relative;
   }
   .nav-controls { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 300px; }
+  .slider-wrap {
+    position: relative; flex: 1; max-width: 360px; display: flex; align-items: center;
+  }
   .scrub-slider {
-    flex: 1; max-width: 320px; accent-color: var(--accent); cursor: pointer;
+    width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0;
+  }
+  .scrub-tooltip {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 0;
+    transform: translateX(-50%);
+    background: #1e2530;
+    border: 1px solid #4b5563;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    border-radius: 8px;
+    padding: 6px 10px;
+    pointer-events: none;
+    z-index: 30;
+    display: none;
+    min-width: 210px;
+    max-width: 420px;
+    font-family: var(--mono);
+  }
+  .scrub-tooltip.visible { display: block; }
+  .scrub-tooltip-line {
+    color: #60a5fa; font-weight: 700; font-size: 12px; margin-bottom: 3px;
+    white-space: nowrap;
+  }
+  .scrub-tooltip-snippet {
+    color: var(--text); font-size: 11px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    opacity: 0.9;
   }
   .status-msg { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
 </style>
@@ -216,7 +262,7 @@
     <div class="divider"></div>
 
     <!-- Search Controls -->
-    <input type="text" id="searchInput" placeholder="전체 파일 스트리밍 검색..." style="width: 210px;" />
+    <input type="text" id="searchInput" placeholder="전체 파일 실시간 스트리밍 검색..." style="width: 220px;" />
     <label style="display:inline-flex;align-items:center;gap:3px;color:var(--muted);cursor:pointer;">
       <input type="checkbox" id="regexCheck" /> 정규식
     </label>
@@ -224,7 +270,7 @@
       <input type="checkbox" id="caseCheck" /> 대소문자
     </label>
     <button class="btn" id="searchBtn" disabled>🔍 검색</button>
-    <button class="btn btn-danger" id="stopSearchBtn" style="display:none;">중단</button>
+    <button class="btn btn-danger" id="stopSearchBtn" style="display:none;">⏹ 중단</button>
 
     <div class="file-meta" id="fileMeta">
       <span>파일을 드래그하거나 열어주세요 (수십 GB 지원)</span>
@@ -241,7 +287,7 @@
       <div style="font-size: 16px; font-weight: 600;">대용량 로그 · CSV · 텍스트 파일을 여기에 드래그하세요</div>
       <div style="color: var(--muted); text-align: center; line-height: 1.6;">
         네트워크 전송 0바이트 · 500줄 단위 양방향 무한 스크롤 &amp; 최대 10,000줄 슬라이딩 메모리 유지<br/>
-        UTF-8 / EUC-KR 전환, 희소 줄 인덱스 점프, 전체 스트리밍 정규식 검색 지원
+        하단 슬라이더 실시간 줄 미리보기 &amp; 발견 즉시 추가되는 스트리밍 검색 지원
       </div>
       <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">로컬 파일 선택</button>
     </div>
@@ -252,16 +298,14 @@
       <div class="window-pill" id="windowPill"></div>
     </div>
 
-    <!-- Search Result Drawer -->
+    <!-- Real-time Search Result Drawer -->
     <div class="search-pane" id="searchPane">
       <div class="search-header">
-        <strong id="searchSummary" style="font-size:12px;">검색 결과</strong>
-        <div style="display:flex;gap:4px;">
-          <button class="btn" id="searchPrevBtn" disabled>◀</button>
-          <span id="searchPageInfo" style="line-height:24px;color:var(--muted);font-size:11px;">0/0</span>
-          <button class="btn" id="searchNextBtn" disabled>▶</button>
-          <button class="btn" id="closeSearchBtn">✕</button>
+        <div style="display:flex;align-items:center;min-width:0;">
+          <span class="search-status-dot" id="searchDot"></span>
+          <strong id="searchSummary" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">검색 결과</strong>
         </div>
+        <button class="btn" id="closeSearchBtn">✕</button>
       </div>
       <div class="search-list" id="searchList"></div>
     </div>
@@ -273,7 +317,13 @@
       <button class="btn" id="topBtn" disabled>⏮ 맨 위</button>
       <button class="btn" id="bottomBtn" disabled>⏭ 맨 아래</button>
 
-      <input type="range" class="scrub-slider" id="scrubSlider" min="1" max="1" value="1" disabled title="위치 빠른 이동" />
+      <div class="slider-wrap">
+        <div class="scrub-tooltip" id="scrubTooltip">
+          <div class="scrub-tooltip-line" id="scrubTooltipLine">Line 1 (0.0%)</div>
+          <div class="scrub-tooltip-snippet" id="scrubTooltipSnippet">미리보기 로딩 중...</div>
+        </div>
+        <input type="range" class="scrub-slider" id="scrubSlider" min="1" max="1" value="1" disabled />
+      </div>
 
       <div class="divider"></div>
 
@@ -293,7 +343,8 @@
   const CHUNK_LINES = 500;                   // 한 번에 로드/트리밍할 청크 단위 (500줄)
   const MAX_WINDOW_LINES = 10000;            // DOM에 유지할 최대 줄 수 (10,000줄)
   const TRIGGER_LINES = 100;                 // 위/아래 100줄 남았을 때 자동 로드 트리거
-  const SEARCH_PAGE_SIZE = 100;
+  const LIVE_SEARCH_RENDER_LIMIT = 300;      // 검색 중 즉시 DOM에 꽂아 넣을 최대 초기 건수
+  const SEARCH_SCROLL_BATCH = 100;           // 300건 초과 시 검색창 스크롤 내릴 때마다 추가 로드할 건수
 
   // === File & Index State ===
   let currentFile = null;
@@ -306,20 +357,26 @@
   let sparseCount = 0;
 
   // === Sliding Window State ===
-  let windowStartLine = 1;     // 현재 DOM에 로드된 첫 번째 줄 번호 (1-based)
-  let loadedLines = [];        // 현재 DOM에 로드된 줄 텍스트 배열 (최대 10,000개)
-  let isFetchingChunk = false; // 동시 청크 로딩 방지 락
-  let gridMaxCols = 0;         // CSV/TSV 모드 현재 최대 컬럼 수
+  let windowStartLine = 1;
+  let loadedLines = [];
+  let isFetchingChunk = false;
+  let gridMaxCols = 0;
   let scrollRafPending = false;
 
   let highlightTargetLine = null;
   let activeRegex = null;
   let wordWrap = true;
 
-  // === Search State ===
-  let searchMatches = new Float64Array(2048);
+  // === Scrub Slider Preview State ===
+  let isScrubbing = false;
+  let scrubDebounceTimer = null;
+  let scrubPreviewSeq = 0;
+
+  // === Real-time Streaming Search State ===
+  let searchMatches = new Float64Array(2048); // [lineNum, byteOffset] 쌍 저장
   let searchMatchCount = 0;
-  let searchPage = 1;
+  let renderedSearchCount = 0;
+  let isRenderingSearchBatch = false;
   let searchAbortController = null;
 
   // === DOM Elements ===
@@ -340,15 +397,16 @@
     viewerScroll: document.getElementById('viewerScroll'),
     windowPill: document.getElementById('windowPill'),
     searchPane: document.getElementById('searchPane'),
+    searchDot: document.getElementById('searchDot'),
     searchSummary: document.getElementById('searchSummary'),
     searchList: document.getElementById('searchList'),
-    searchPrevBtn: document.getElementById('searchPrevBtn'),
-    searchNextBtn: document.getElementById('searchNextBtn'),
-    searchPageInfo: document.getElementById('searchPageInfo'),
     closeSearchBtn: document.getElementById('closeSearchBtn'),
     topBtn: document.getElementById('topBtn'),
     bottomBtn: document.getElementById('bottomBtn'),
     scrubSlider: document.getElementById('scrubSlider'),
+    scrubTooltip: document.getElementById('scrubTooltip'),
+    scrubTooltipLine: document.getElementById('scrubTooltipLine'),
+    scrubTooltipSnippet: document.getElementById('scrubTooltipSnippet'),
     lineJumpInput: document.getElementById('lineJumpInput'),
     lineJumpBtn: document.getElementById('lineJumpBtn'),
     statusMsg: document.getElementById('statusMsg'),
@@ -416,7 +474,7 @@
 
     updateFileMeta();
 
-    // 초기 1,000줄(2청크)을 즉시 로드해 쾌적한 초기 스크롤 버퍼 확보
+    // 초기 1,000줄 즉시 로드
     await resetWindowAt(1, CHUNK_LINES * 2, null);
 
     // 백그라운드 희소 줄 인덱싱 시작
@@ -456,6 +514,9 @@
           const pct = Math.min(100, (bytesRead / file.size) * 100);
           el.progressBar.style.width = pct.toFixed(1) + '%';
           el.statusMsg.textContent = `인덱싱 중... ${pct.toFixed(1)}% (${lineCount.toLocaleString()}줄 스캔됨)`;
+          if (totalLines > 0) {
+            el.scrubSlider.disabled = false;
+          }
           updateNavUI();
           lastUiUpdate = now;
         }
@@ -519,554 +580,4 @@
       const text = decoder.decode(bytes.subarray(0, validEnd));
       const splitLines = text.split(/\r?\n/);
 
-      if (endByte === currentFile.size && splitLines.length > 0 && splitLines[splitLines.length - 1] === '') {
-        splitLines.pop();
-      }
-
-      if (splitLines.length >= skipLines + count || endByte === currentFile.size) {
-        return splitLines.slice(skipLines, skipLines + count);
-      }
-
-      sliceSize *= 2;
-    }
-  }
-
-  // === Row Builders (Text & CSV/TSV Grid) ===
-  function parseDelimitedLine(line, delimiter) {
-    if (delimiter === '\t') return line.split('\t');
-    const result = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === delimiter && !inQuotes) {
-        result.push(cur);
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    result.push(cur);
-    return result;
-  }
-
-  function createRowFragments(lines, firstLineNum) {
-    const viewMode = el.viewModeSelect.value;
-    const frag = document.createDocumentFragment();
-
-    if (viewMode === 'csv' || viewMode === 'tsv') {
-      const delimiter = viewMode === 'csv' ? ',' : '\t';
-      const parsed = lines.map(l => parseDelimitedLine(l, delimiter));
-      const batchMaxCols = parsed.reduce((m, r) => Math.max(m, r.length), gridMaxCols);
-
-      // 새 청크에 컬럼이 더 많으면 테이블 헤더 컬럼 수 확장
-      if (batchMaxCols > gridMaxCols) {
-        const theadRow = el.viewerScroll.querySelector('thead tr');
-        if (theadRow) {
-          for (let c = gridMaxCols; c < batchMaxCols; c++) {
-            const th = document.createElement('th');
-            th.textContent = `Col ${c + 1}`;
-            theadRow.appendChild(th);
-          }
-        }
-        gridMaxCols = batchMaxCols;
-      }
-
-      for (let r = 0; r < parsed.length; r++) {
-        const lineNo = firstLineNum + r;
-        const tr = document.createElement('tr');
-        tr.id = `L${lineNo}`;
-        if (highlightTargetLine === lineNo) tr.className = 'target-line';
-
-        let rowHtml = `<td style="color:var(--muted);">${lineNo.toLocaleString()}</td>`;
-        for (let c = 0; c < gridMaxCols; c++) {
-          const val = parsed[r][c] ?? '';
-          rowHtml += `<td title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
-        }
-        tr.innerHTML = rowHtml;
-        frag.appendChild(tr);
-      }
-    } else {
-      for (let i = 0; i < lines.length; i++) {
-        const lineNo = firstLineNum + i;
-        const tr = document.createElement('tr');
-        tr.id = `L${lineNo}`;
-        if (highlightTargetLine === lineNo) tr.className = 'target-line';
-
-        let content = escapeHtml(lines[i]);
-        if (activeRegex) {
-          content = content.replace(activeRegex, m => `<mark>${m}</mark>`);
-        }
-        tr.innerHTML = `<td class="line-num">${lineNo.toLocaleString()}</td><td class="line-text">${content || ' '}</td>`;
-        frag.appendChild(tr);
-      }
-    }
-    return frag;
-  }
-
-  // === Full Window Reset (Initial Load / Jump / Mode Switch) ===
-  async function resetWindowAt(startLine, count, focusLine) {
-    if (!currentFile) return;
-    isFetchingChunk = true;
-    try {
-      const safeStart = Math.max(1, startLine);
-      const lines = await fetchLineRange(safeStart, count);
-      windowStartLine = safeStart;
-      loadedLines = lines;
-      gridMaxCols = 0;
-
-      const viewMode = el.viewModeSelect.value;
-      if (viewMode === 'csv' || viewMode === 'tsv') {
-        const delimiter = viewMode === 'csv' ? ',' : '\t';
-        gridMaxCols = lines.reduce((m, l) => Math.max(m, parseDelimitedLine(l, delimiter).length), 1);
-        let headHtml = '<table class="grid-table"><thead><tr><th style="width:70px;">#</th>';
-        for (let c = 0; c < gridMaxCols; c++) headHtml += `<th>Col ${c + 1}</th>`;
-        headHtml += '</tr></thead><tbody id="viewerTbody"></tbody></table>';
-        el.viewerScroll.innerHTML = headHtml;
-      } else {
-        el.viewerScroll.innerHTML = `<table class="log-table ${wordWrap ? '' : 'nowrap'}"><tbody id="viewerTbody"></tbody></table>`;
-      }
-
-      const tbody = document.getElementById('viewerTbody');
-      tbody.appendChild(createRowFragments(lines, windowStartLine));
-
-      if (focusLine) {
-        const targetEl = document.getElementById(`L${focusLine}`);
-        if (targetEl) targetEl.scrollIntoView({ block: 'center' });
-      } else {
-        el.viewerScroll.scrollTop = 0;
-      }
-
-      updateWindowPill();
-      updateNavUI();
-    } finally {
-      isFetchingChunk = false;
-    }
-  }
-
-  // === Scroll Anchor Helper (Prevents Visual Jump on Top Prepend/Trim) ===
-  function getScrollAnchor(tbody) {
-    const children = tbody.children;
-    if (!children.length) return null;
-    const currentTop = el.viewerScroll.scrollTop;
-    for (let i = 0; i < children.length; i++) {
-      const row = children[i];
-      if (row.offsetTop + row.offsetHeight >= currentTop) {
-        return { el: row, prevOffsetTop: row.offsetTop };
-      }
-    }
-    const last = children[children.length - 1];
-    return { el: last, prevOffsetTop: last.offsetTop };
-  }
-
-  // === Bidirectional Sliding Window Fetchers ===
-  async function loadMoreDown() {
-    if (isFetchingChunk || !currentFile) return;
-    const nextStartLine = windowStartLine + loadedLines.length;
-    if (indexComplete && nextStartLine > totalLines) return;
-
-    isFetchingChunk = true;
-    try {
-      const newLines = await fetchLineRange(nextStartLine, CHUNK_LINES);
-      if (newLines.length === 0) return;
-
-      const tbody = document.getElementById('viewerTbody');
-      if (!tbody) return;
-
-      // 1) 아래쪽에 500줄 추가
-      tbody.appendChild(createRowFragments(newLines, nextStartLine));
-      loadedLines.push(...newLines);
-
-      // 2) 10,000줄 초과 시 위쪽 500줄 단위 잘라내기 + 앵커 보정
-      if (loadedLines.length > MAX_WINDOW_LINES) {
-        const excess = loadedLines.length - MAX_WINDOW_LINES;
-        const trimCount = Math.ceil(excess / CHUNK_LINES) * CHUNK_LINES;
-        const anchor = getScrollAnchor(tbody);
-
-        for (let i = 0; i < trimCount && tbody.firstChild; i++) {
-          tbody.removeChild(tbody.firstChild);
-        }
-        loadedLines.splice(0, trimCount);
-        windowStartLine += trimCount;
-
-        if (anchor && anchor.el.isConnected) {
-          el.viewerScroll.scrollTop += (anchor.el.offsetTop - anchor.prevOffsetTop);
-        }
-      }
-
-      updateWindowPill();
-      updateNavUI();
-    } finally {
-      isFetchingChunk = false;
-    }
-  }
-
-  async function loadMoreUp() {
-    if (isFetchingChunk || !currentFile || windowStartLine <= 1) return;
-
-    isFetchingChunk = true;
-    try {
-      const fetchStart = Math.max(1, windowStartLine - CHUNK_LINES);
-      const fetchCount = windowStartLine - fetchStart;
-      const prevLines = await fetchLineRange(fetchStart, fetchCount);
-      if (prevLines.length === 0) return;
-
-      const tbody = document.getElementById('viewerTbody');
-      if (!tbody) return;
-
-      const anchor = getScrollAnchor(tbody);
-
-      // 1) 위쪽에 500줄 삽입
-      const frag = createRowFragments(prevLines, fetchStart);
-      tbody.insertBefore(frag, tbody.firstChild);
-      loadedLines = prevLines.concat(loadedLines);
-      windowStartLine = fetchStart;
-
-      // 2) 10,000줄 초과 시 아래쪽 초과분 잘라내기
-      if (loadedLines.length > MAX_WINDOW_LINES) {
-        const excess = loadedLines.length - MAX_WINDOW_LINES;
-        const trimCount = Math.ceil(excess / CHUNK_LINES) * CHUNK_LINES;
-        for (let i = 0; i < trimCount && tbody.lastChild; i++) {
-          tbody.removeChild(tbody.lastChild);
-        }
-        loadedLines.splice(loadedLines.length - trimCount, trimCount);
-      }
-
-      // 3) 위쪽 삽입으로 밀려난 만큼 스크롤 위치 즉시 보정 -> 화면 정지 효과
-      if (anchor && anchor.el.isConnected) {
-        el.viewerScroll.scrollTop += (anchor.el.offsetTop - anchor.prevOffsetTop);
-      }
-
-      updateWindowPill();
-      updateNavUI();
-    } finally {
-      isFetchingChunk = false;
-    }
-  }
-
-  // === Scroll Listener (100 Lines Remaining Trigger) ===
-  el.viewerScroll.addEventListener('scroll', () => {
-    if (scrollRafPending || !currentFile || loadedLines.length === 0) return;
-    scrollRafPending = true;
-
-    requestAnimationFrame(() => {
-      scrollRafPending = false;
-      updateNavUI();
-
-      if (isFetchingChunk) return;
-      const { scrollTop, scrollHeight, clientHeight } = el.viewerScroll;
-      const avgRowHeight = Math.max(16, scrollHeight / loadedLines.length);
-      const triggerPx = TRIGGER_LINES * avgRowHeight;
-
-      const distBottom = scrollHeight - scrollTop - clientHeight;
-      const distTop = scrollTop;
-
-      if (distBottom <= triggerPx) {
-        loadMoreDown();
-      } else if (distTop <= triggerPx && windowStartLine > 1) {
-        loadMoreUp();
-      }
-    });
-  });
-
-  // === Jump Helper ===
-  async function jumpToLine(lineNo) {
-    if (!currentFile || lineNo < 1) return;
-    if (indexComplete && lineNo > totalLines) lineNo = totalLines;
-
-    highlightTargetLine = lineNo;
-    // 위·아래 모두 즉시 스크롤 가능하도록 목표 줄 앞쪽 500줄부터 1,500줄 로드
-    const start = Math.max(1, lineNo - CHUNK_LINES);
-    await resetWindowAt(start, CHUNK_LINES * 3, lineNo);
-  }
-
-  // === Streaming Regex / Keyword Search ===
-  async function runStreamingSearch() {
-    const query = el.searchInput.value;
-    if (!currentFile || !query) return;
-
-    if (searchAbortController) searchAbortController.abort();
-    searchAbortController = new AbortController();
-    const signal = searchAbortController.signal;
-
-    const flags = el.caseCheck.checked ? 'g' : 'gi';
-    let testRegex;
-    try {
-      const pattern = el.regexCheck.checked
-        ? query
-        : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      testRegex = new RegExp(pattern, flags);
-      activeRegex = testRegex;
-    } catch (e) {
-      alert('잘못된 정규식입니다: ' + e.message);
-      return;
-    }
-
-    searchMatches = new Float64Array(2048);
-    searchMatchCount = 0;
-    searchPage = 1;
-    el.searchPane.classList.add('open');
-    el.searchList.innerHTML = '';
-    el.searchBtn.style.display = 'none';
-    el.stopSearchBtn.style.display = 'inline-flex';
-
-    // 현재 보고 있는 버퍼에 하이라이트 즉시 반영
-    const visibleLine = getApproxVisibleLine();
-    await resetWindowAt(windowStartLine, loadedLines.length || CHUNK_LINES * 2, visibleLine);
-
-    const reader = currentFile.stream().getReader();
-    const decoder = new TextDecoder(encoding);
-    let leftover = new Uint8Array(0);
-    let streamBytePos = 0;
-    let lineNum = 0;
-    let lastUiUpdate = performance.now();
-
-    try {
-      while (true) {
-        if (signal.aborted) {
-          await reader.cancel();
-          break;
-        }
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const combined = new Uint8Array(leftover.length + value.length);
-        combined.set(leftover, 0);
-        combined.set(value, leftover.length);
-
-        let lastNewline = -1;
-        for (let i = combined.length - 1; i >= 0; i--) {
-          if (combined[i] === 0x0A) {
-            lastNewline = i;
-            break;
-          }
-        }
-
-        if (lastNewline === -1) {
-          leftover = combined;
-          continue;
-        }
-
-        const completeBytes = combined.subarray(0, lastNewline);
-        leftover = combined.subarray(lastNewline + 1);
-
-        let lineStartInBuf = 0;
-        for (let i = 0; i <= completeBytes.length; i++) {
-          if (i === completeBytes.length || completeBytes[i] === 0x0A) {
-            lineNum++;
-            const lineSlice = completeBytes.subarray(lineStartInBuf, i);
-            const lineText = decoder.decode(lineSlice);
-            testRegex.lastIndex = 0;
-            if (testRegex.test(lineText)) {
-              pushSearchMatch(lineNum, streamBytePos + lineStartInBuf);
-            }
-            lineStartInBuf = i + 1;
-          }
-        }
-
-        streamBytePos += lastNewline + 1;
-
-        const now = performance.now();
-        if (now - lastUiUpdate > 150) {
-          const pct = ((streamBytePos / currentFile.size) * 100).toFixed(1);
-          el.searchSummary.textContent = `검색 중 (${pct}%) · ${searchMatchCount.toLocaleString()}건 발견`;
-          if (searchMatchCount <= SEARCH_PAGE_SIZE) renderSearchPage(1);
-          lastUiUpdate = now;
-        }
-      }
-
-      if (!signal.aborted && leftover.length > 0) {
-        lineNum++;
-        const lineText = decoder.decode(leftover);
-        testRegex.lastIndex = 0;
-        if (testRegex.test(lineText)) {
-          pushSearchMatch(lineNum, streamBytePos);
-        }
-      }
-
-      el.searchSummary.textContent = `검색 완료 · 총 ${searchMatchCount.toLocaleString()}건`;
-      renderSearchPage(1);
-    } catch (err) {
-      if (!signal.aborted) {
-        el.searchSummary.textContent = `검색 오류: ${err.message}`;
-      }
-    } finally {
-      el.searchBtn.style.display = 'inline-flex';
-      el.stopSearchBtn.style.display = 'none';
-    }
-  }
-
-  async function renderSearchPage(page) {
-    const totalSearchPages = Math.max(1, Math.ceil(searchMatchCount / SEARCH_PAGE_SIZE));
-    searchPage = Math.max(1, Math.min(page, totalSearchPages));
-
-    el.searchPageInfo.textContent = `${searchMatchCount === 0 ? 0 : searchPage}/${totalSearchPages}`;
-    el.searchPrevBtn.disabled = searchPage <= 1;
-    el.searchNextBtn.disabled = searchPage >= totalSearchPages;
-
-    if (searchMatchCount === 0) {
-      el.searchList.innerHTML = '<div style="padding:12px;color:var(--muted);">일치하는 결과가 없습니다.</div>';
-      return;
-    }
-
-    const startIdx = (searchPage - 1) * SEARCH_PAGE_SIZE;
-    const endIdx = Math.min(searchMatchCount, startIdx + SEARCH_PAGE_SIZE);
-    const fragment = document.createDocumentFragment();
-
-    for (let i = startIdx; i < endIdx; i++) {
-      const lineNo = searchMatches[i * 2];
-      const byteOffset = searchMatches[i * 2 + 1];
-      const previewLines = await fetchLineRangeFromByte(byteOffset);
-      const rawText = previewLines || '';
-      const trimmed = rawText.length > 220 ? rawText.slice(0, 220) + '…' : rawText;
-      const highlighted = activeRegex
-        ? escapeHtml(trimmed).replace(activeRegex, m => `<mark>${m}</mark>`)
-        : escapeHtml(trimmed);
-
-      const div = document.createElement('div');
-      div.className = 'search-item';
-      div.innerHTML = `<div class="search-item-meta">Line ${lineNo.toLocaleString()}</div>
-                       <div class="search-item-preview">${highlighted}</div>`;
-      div.onclick = () => jumpToLine(lineNo);
-      fragment.appendChild(div);
-    }
-
-    el.searchList.innerHTML = '';
-    el.searchList.appendChild(fragment);
-  }
-
-  async function fetchLineRangeFromByte(byteOffset) {
-    const endByte = Math.min(currentFile.size, byteOffset + 4096);
-    const buf = await currentFile.slice(byteOffset, endByte).arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let nl = bytes.indexOf(0x0A);
-    const slice = nl === -1 ? bytes : bytes.subarray(0, nl);
-    return new TextDecoder(encoding).decode(slice).replace(/\r$/, '');
-  }
-
-  // === UI Sync Helpers ===
-  function getApproxVisibleLine() {
-    if (!loadedLines.length) return windowStartLine;
-    const { scrollTop, scrollHeight } = el.viewerScroll;
-    const ratio = scrollHeight > 0 ? Math.min(1, Math.max(0, scrollTop / scrollHeight)) : 0;
-    return windowStartLine + Math.floor(ratio * loadedLines.length);
-  }
-
-  function updateWindowPill() {
-    if (!loadedLines.length) return;
-    const endLine = windowStartLine + loadedLines.length - 1;
-    el.windowPill.textContent = `메모리 버퍼: ${windowStartLine.toLocaleString()} ~ ${endLine.toLocaleString()}줄 (${loadedLines.length.toLocaleString()} / 최대 10,000줄)`;
-  }
-
-  function updateFileMeta() {
-    if (!currentFile) return;
-    const lineInfo = indexComplete
-      ? `${totalLines.toLocaleString()}줄`
-      : `${totalLines.toLocaleString()}줄+ 스캔중`;
-    el.fileMeta.innerHTML = `
-      <span class="badge">${escapeHtml(currentFile.name)}</span>
-      <span class="badge">${formatBytes(currentFile.size)}</span>
-      <span class="badge">${lineInfo}</span>
-    `;
-  }
-
-  function updateNavUI() {
-    const curLine = getApproxVisibleLine();
-    if (indexComplete && totalLines > 0) {
-      el.scrubSlider.max = totalLines;
-      el.scrubSlider.value = curLine;
-      const pct = ((curLine / totalLines) * 100).toFixed(1);
-      el.statusMsg.textContent = `현재 약 ${curLine.toLocaleString()} / ${totalLines.toLocaleString()}줄 (${pct}%)`;
-    }
-  }
-
-  // === Event Bindings ===
-  el.openBtn.onclick = () => el.fileInput.click();
-  el.fileInput.onchange = (e) => loadFile(e.target.files[0]);
-
-  window.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    el.dropZone.classList.remove('hidden');
-    el.dropZone.classList.add('dragover');
-  });
-  el.dropZone.addEventListener('dragleave', () => {
-    el.dropZone.classList.remove('dragover');
-    if (currentFile) el.dropZone.classList.add('hidden');
-  });
-  window.addEventListener('drop', (e) => {
-    e.preventDefault();
-    el.dropZone.classList.remove('dragover');
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      loadFile(e.dataTransfer.files[0]);
-    } else if (currentFile) {
-      el.dropZone.classList.add('hidden');
-    }
-  });
-
-  el.encodingSelect.onchange = async () => {
-    encoding = el.encodingSelect.value;
-    const focus = getApproxVisibleLine();
-    await resetWindowAt(windowStartLine, loadedLines.length || CHUNK_LINES * 2, focus);
-    if (searchMatchCount > 0) renderSearchPage(searchPage);
-  };
-
-  el.viewModeSelect.onchange = async () => {
-    const focus = getApproxVisibleLine();
-    await resetWindowAt(windowStartLine, loadedLines.length || CHUNK_LINES * 2, focus);
-  };
-
-  el.wrapBtn.onclick = () => {
-    wordWrap = !wordWrap;
-    el.wrapBtn.textContent = `줄바꿈: ${wordWrap ? 'ON' : 'OFF'}`;
-    const table = el.viewerScroll.querySelector('.log-table');
-    if (table) table.classList.toggle('nowrap', !wordWrap);
-  };
-
-  el.topBtn.onclick = () => {
-    highlightTargetLine = null;
-    resetWindowAt(1, CHUNK_LINES * 2, null);
-  };
-
-  el.bottomBtn.onclick = async () => {
-    if (!indexComplete || totalLines <= 0) return;
-    highlightTargetLine = null;
-    const start = Math.max(1, totalLines - CHUNK_LINES * 2 + 1);
-    await resetWindowAt(start, CHUNK_LINES * 2, totalLines);
-  };
-
-  el.scrubSlider.onchange = () => {
-    highlightTargetLine = null;
-    jumpToLine(Number(el.scrubSlider.value));
-  };
-
-  el.lineJumpBtn.onclick = () => jumpToLine(Number(el.lineJumpInput.value));
-  el.lineJumpInput.onkeydown = (e) => {
-    if (e.key === 'Enter') jumpToLine(Number(el.lineJumpInput.value));
-  };
-
-  el.searchBtn.onclick = runStreamingSearch;
-  el.searchInput.onkeydown = (e) => {
-    if (e.key === 'Enter') runStreamingSearch();
-  };
-  el.stopSearchBtn.onclick = () => {
-    if (searchAbortController) searchAbortController.abort();
-  };
-  el.searchPrevBtn.onclick = () => renderSearchPage(searchPage - 1);
-  el.searchNextBtn.onclick = () => renderSearchPage(searchPage + 1);
-  el.closeSearchBtn.onclick = async () => {
-    el.searchPane.classList.remove('open');
-    activeRegex = null;
-    const focus = getApproxVisibleLine();
-    await resetWindowAt(windowStartLine, loadedLines.length || CHUNK_LINES * 2, focus);
-  };
-})();
-</script>
-</body>
-</html>
+      if (endByte === currentFile.size && splitLines.length > 0 &&
