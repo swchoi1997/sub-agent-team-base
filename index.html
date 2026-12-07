@@ -2202,9 +2202,10 @@ function jsonCard(text, extraNotes, label){
   const notes = [...(extraNotes || [])];
   if (uni.changed) notes.push(['i', '\\uXXXX 유니코드 이스케이프를 글자로 풀어서 보여드려요.']);
   if (st.big.length) notes.push(['r', `JavaScript가 정확히 표현 못 하는 큰 숫자 ${st.big.length}개가 있어요 (빨간 물결). 원문 그대로 보존했지만, JS에서 JSON.parse 하면 값이 바뀌어요. 예: ${st.big[0]} → ${Number(st.big[0])}`]);
+  const toCode = isObj(v) || (Array.isArray(v) && v.some(isObj)) ? `<div class="row" style="margin-bottom:6px"><button class="abtn mini" data-open="json2code" data-v="${keep(text)}">클래스 코드로 만들기 (Java·Python·C#·C++ …) →</button>${Array.isArray(v) && v.some(isObj) ? ` <button class="abtn mini" data-open="jsontable" data-v="${keep(text)}">표로 보기 →</button>` : ''}</div>` : '';
   return { label: label || 'JSON', title: 'JSON', meta: `${st.kind} · 깊이 ${st.depth} · ${fmtB(enc.encode(text).length)}`, copy: pretty, open: ['jsonfmt', text],
     actions: [['압축 복사', jsonMin(uni.text)], ['문자열로 이스케이프', JSON.stringify(jsonMin(text))]],
-    html: notesHTML(notes) + `<pre class="code">${hlJSON(pretty)}</pre>` };
+    html: notesHTML(notes) + toCode + `<pre class="code">${hlJSON(pretty)}</pre>` };
 }
 function analyzeJSON(s){
   let v, err;
@@ -2244,32 +2245,835 @@ function analyzeCron(s){
       html: `<div class="big-out" style="font-size:15px;font-family:var(--sans)">${escH(cronDescribe(F))}</div><div class="sec">다음 실행</div>${next.map(ms => `<div class="dim" style="font-family:var(--mono);font-size:12.5px">${fmtKST(ms)} · ${rel(ms)}</div>`).join('')}` };
   } catch(e){ return null; }
 }
+/* ---------- 스마트 감지: 추가 형식 ---------- */
+const preCode = t => `<pre class="code">${escH(t)}</pre>`;
+const maskMid = (s, keepL = 4, keepR = 4) => s.length <= keepL + keepR ? '•'.repeat(s.length) : s.slice(0, keepL) + '•'.repeat(Math.min(12, s.length - keepL - keepR)) + s.slice(-keepR);
+const HTTP_STATUS = { 100: 'Continue', 101: 'Switching Protocols — 웹소켓 업그레이드 등', 200: 'OK — 성공', 201: 'Created — 생성됨', 202: 'Accepted — 접수됨 (비동기 처리)', 204: 'No Content — 성공, 본문 없음',
+  206: 'Partial Content — 범위 요청 응답', 301: 'Moved Permanently — 영구 이동', 302: 'Found — 임시 이동', 303: 'See Other', 304: 'Not Modified — 캐시 그대로 사용', 307: 'Temporary Redirect — 메서드 유지 임시 이동', 308: 'Permanent Redirect — 메서드 유지 영구 이동',
+  400: 'Bad Request — 요청 형식 오류', 401: 'Unauthorized — 인증 필요 (토큰 없음/만료)', 403: 'Forbidden — 권한 없음', 404: 'Not Found — 경로/리소스 없음', 405: 'Method Not Allowed — 허용되지 않은 메서드', 406: 'Not Acceptable', 408: 'Request Timeout',
+  409: 'Conflict — 충돌 (중복 등)', 410: 'Gone — 영구 삭제됨', 411: 'Length Required', 412: 'Precondition Failed', 413: 'Payload Too Large — 요청 본문이 너무 큼', 414: 'URI Too Long', 415: 'Unsupported Media Type — Content-Type 확인', 416: 'Range Not Satisfiable',
+  418: "I'm a teapot", 422: 'Unprocessable Entity — 검증 실패', 425: 'Too Early', 426: 'Upgrade Required', 428: 'Precondition Required', 429: 'Too Many Requests — 요청 한도 초과', 431: 'Request Header Fields Too Large — 쿠키/헤더 과다', 451: 'Unavailable For Legal Reasons',
+  499: 'Client Closed Request (Nginx) — 클라이언트가 먼저 끊음', 500: 'Internal Server Error — 서버 내부 오류', 501: 'Not Implemented', 502: 'Bad Gateway — 프록시 뒤 서버 응답 이상', 503: 'Service Unavailable — 과부하/점검', 504: 'Gateway Timeout — 프록시 뒤 서버 응답 지연',
+  505: 'HTTP Version Not Supported' };
+
+/* 보이지 않는 문자 · 자소 분리(NFD) — 다른 감지 전에 정리하고 이어서 분석해요 */
+const INVIS_RE = /[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g;
+function analyzeInvisible(s){
+  const n = (s.match(INVIS_RE) || []).length; if (!n) return null;
+  const t = s.replace(INVIS_RE, '');
+  return { ...textStep('보이지 않는 문자', `보이지 않는 문자 ${n}개 제거`, t, null, ['inspect', s]), html: notesHTML([['', `제로폭 공백(ZWSP)·BOM·방향 제어 문자 같은 보이지 않는 문자 ${n}개가 섞여 있어서 지웠어요. 복사·붙여넣기에서 자주 끼어들어 "같은 문자열인데 다르다"는 문제를 일으켜요.`]]) + preCode(t) };
+}
+function analyzeNFD(s){
+  if (!/[\u1100-\u11FF]/.test(s)) return null;
+  const t = s.normalize('NFC'); if (t === s) return null;
+  return { ...textStep('자소 합치기', '자소 분리(NFD) 한글 → 합친 한글(NFC)', t, null, ['inspect', s]), html: notesHTML([['', '맥(macOS)에서 만든 파일명처럼 초성·중성·종성이 따로 저장된 한글(NFD)이에요. 눈에는 같아 보여도 검색·비교·DB 조회가 실패해요. NFC로 합쳤어요.']]) + preCode(t) };
+}
+
+/* 역슬래시 이스케이프가 그대로 남은 한 줄 텍스트 (JSON 로그에서 복사한 스택 트레이스 등) */
+function analyzeCEscapes(s){
+  if (/\n/.test(s) || /^[A-Za-z]:\\|^\\\\/.test(s) || !/\\[ntr]/.test(s) || (s.match(/\\[ntr]/g) || []).length < 2) return null;
+  const t = cUnescape(s); if (t === s) return null;
+  return textStep('\\n 해제', '\\n · \\t 이스케이프 → 실제 줄바꿈', t);
+}
+
+/* ---------- 스택 트레이스 ---------- */
+const FW_PKG = /^(java|javax|jakarta|jdk|sun|com\.sun|kotlin|kotlinx|scala|groovy|org\.springframework|org\.apache|org\.hibernate|org\.mybatis|org\.junit|org\.gradle|org\.eclipse|org\.jboss|org\.aspectj|org\.slf4j|org\.postgresql|org\.h2|io\.netty|io\.undertow|io\.micrometer|io\.grpc|io\.reactivex|io\.lettuce|io\.github\.resilience4j|reactor|com\.fasterxml|com\.zaxxer|com\.google|com\.mysql|com\.querydsl|com\.amazonaws|software\.amazon|ch\.qos|feign|okhttp3|retrofit2|net\.bytebuddy|lombok|oracle\.jdbc|worker\.org\.gradle|brave|zipkin2)\./;
+const isFwFrame = cls => FW_PKG.test(cls) || /\$\$|\bjdk\.proxy|\$Proxy\d|CGLIB|ByteBuddy|<generated>/.test(cls);
+function stackCard(kind, blocks, appTest, fmtFrame, extraRows){
+  const main = blocks[0], root = blocks.filter(b => !b.suppressed).slice(-1)[0];
+  const appFrame = (root.frames.find(appTest) || blocks.flatMap(b => b.frames).find(appTest));
+  const total = blocks.reduce((n, b) => n + b.frames.length, 0);
+  const rows = [['예외', cp(main.cls || main.head), main.cls ? null : ''], main.msg ? ['메시지', cp(main.msg)] : null];
+  if (root !== main) rows.push(['근본 원인', `${cp(root.cls || root.head)}${root.msg ? `<div class="desc">${escH(root.msg)}</div>` : ''}`, '연쇄된 예외 중 가장 안쪽 원인']);
+  rows.push(['우리 코드 위치', appFrame ? cp(fmtFrame(appFrame)) : '<span class="desc">찾지 못했어요 (전부 프레임워크·라이브러리 코드)</span>', '라이브러리를 뺀 첫 프레임']);
+  (extraRows || []).forEach(r => rows.push(r));
+  rows.push(['프레임', `${fmtN(total)}개 <span class="desc">${blocks.length > 1 ? `예외 ${blocks.length}개 연쇄 · ` : ''}라이브러리 ${fmtN(blocks.reduce((n, b) => n + b.frames.filter(f => !appTest(f)).length, 0))}개</span>`]);
+  const lines = [];
+  blocks.forEach((b, i) => {
+    lines.push(`<span style="color:var(--red)">${escH((i ? (b.suppressed ? 'Suppressed: ' : 'Caused by: ') : '') + b.head)}</span>`);
+    let hidden = 0;
+    const flush = () => { if (hidden){ lines.push(`<span style="color:var(--dim)">    … 라이브러리 프레임 ${hidden}줄</span>`); hidden = 0; } };
+    b.frames.forEach(f => { if (appTest(f)){ flush(); lines.push(`    <span style="color:var(--green)">${escH(fmtFrame(f))}</span>`); } else hidden++; });
+    flush(); if (b.more) lines.push(`<span style="color:var(--dim)">    ${escH(b.more)}</span>`);
+  });
+  const summary = [main.head, ...(root !== main ? ['원인: ' + root.head] : []), ...(appFrame ? ['위치: ' + fmtFrame(appFrame)] : [])].join('\n');
+  return { label: kind + ' 스택', title: kind + ' 예외 스택 트레이스', meta: `프레임 ${fmtN(total)}개`, copy: summary, actions: [['요약 복사', summary]],
+    html: kvTable(rows) + `<div class="sec">우리 코드만 보기 <span class="desc">(라이브러리 프레임은 접었어요)</span></div><pre class="code nowrap">${lines.join('\n')}</pre>` };
+}
+function analyzeJavaStack(s){
+  const lines = s.split(/\r?\n/);
+  const FRAME = /^\s*at\s+((?:[\w$]+[./])*[\w$<>]+)\.([\w$<>-]+)\(([^)]*)\)/;
+  if (!lines.some(l => FRAME.test(l))) return null;
+  const blocks = []; let cur = null;
+  const parseHead = (h, suppressed) => { h = h.trim().replace(/^Exception in thread "[^"]*"\s+/, '');
+    const m = h.match(/^((?:[a-zA-Z_$][\w$]*\.)+[\w$]+)(?::\s*([\s\S]*))?$/);
+    return { head: h, cls: m ? m[1] : null, msg: m ? (m[2] || '') : h, frames: [], suppressed }; };
+  for (let i = 0; i < lines.length; i++){
+    const l = lines[i]; let m;
+    if ((m = l.match(FRAME))){ if (!cur){ cur = { head: '(예외 이름 없음)', cls: null, msg: '', frames: [] }; blocks.push(cur); } cur.frames.push({ cls: m[1], method: m[2], loc: m[3] }); continue; }
+    if ((m = l.match(/^\s*(Caused by|Suppressed):\s*(.+)$/))){ cur = parseHead(m[2], m[1] === 'Suppressed'); blocks.push(cur); continue; }
+    if ((m = l.match(/^\s*\.\.\. \d+ (more|common frames omitted)/))){ if (cur) cur.more = l.trim(); continue; }
+    if (!l.trim()) continue;
+    if (cur && !cur.frames.length){ cur.head += '\n' + l.trim(); cur.msg += (cur.msg ? '\n' : '') + l.trim(); continue; }   // 여러 줄 메시지
+    const nextFrame = lines.slice(i + 1).find(x => x.trim()) || '';
+    if (FRAME.test(nextFrame) || (!cur && /(?:[a-zA-Z_$][\w$]*\.)+[A-Z][\w$]*(Exception|Error|Throwable)\b/.test(l))){
+      const exc = l.match(/((?:[a-zA-Z_$][\w$]*\.)+[A-Z][\w$]*(?:\$[\w$]+)*(?::\s.*|:$|$))/);
+      cur = parseHead(exc ? exc[1] : l, false); blocks.push(cur);
+    }
+  }
+  if (!blocks.length || !blocks.some(b => b.frames.length)) return null;
+  return stackCard('Java', blocks, f => !isFwFrame(f.cls), f => `${f.cls}.${f.method}(${f.loc})`);
+}
+function analyzePyStack(s){
+  if (!/Traceback \(most recent call last\):/.test(s)) return null;
+  const parts = s.split(/\n\s*(?:During handling of the above exception, another exception occurred|The above exception was the direct cause of the following exception):\s*\n/);
+  const blocks = parts.map(p => {
+    const frames = [...p.matchAll(/^\s*File "([^"]+)", line (\d+)(?:, in (.+))?\n?(?:\s{4,}(\S.*))?/gm)].map(m => ({ file: m[1], line: m[2], fn: m[3] || '', code: (m[4] || '').trim() }));
+    const tail = p.trim().split('\n').reverse().find(l => /^[A-Za-z_][\w.]*(:|$)/.test(l) && !/^Traceback/.test(l)) || '';
+    const m = tail.match(/^([A-Za-z_][\w.]*)(?::\s*(.*))?$/);
+    return { head: tail || '(예외 줄 없음)', cls: m ? m[1] : null, msg: m ? m[2] || '' : '', frames: frames.reverse() };   // 최근 호출이 위로 오게 뒤집어요
+  });
+  if (!blocks.some(b => b.frames.length)) return null;
+  const ordered = blocks.slice().reverse();          // 파이썬은 원인이 먼저 출력돼요 → 최종 예외를 첫 번째로
+  return stackCard('Python', ordered, f => !/site-packages|dist-packages|[\\/]lib[\\/]python\d|<frozen|importlib/.test(f.file), f => `${f.file}:${f.line}${f.fn ? ' in ' + f.fn : ''}${f.code ? '  → ' + f.code : ''}`);
+}
+function analyzeJsStack(s){
+  const lines = s.split(/\r?\n/);
+  const FRAME = /^\s*at\s+(?:(.+?)\s+\()?((?:[a-z]+:\/\/|node:|file:|\/|[A-Za-z]:\\|<anonymous>)[^)]*?)(?::(\d+):(\d+))?\)?\s*$/;
+  const fr = lines.filter(l => FRAME.test(l)); if (fr.length < 1) return null;
+  const headLine = lines.find(l => l.trim() && !FRAME.test(l)) || '';
+  const m = headLine.trim().match(/^(?:Uncaught\s+)?([A-Z]\w*(?:Error|Exception)|Error)(?::\s*(.*))?$/);
+  if (!m) return null;
+  const frames = fr.map(l => { const x = l.match(FRAME); return { fn: x[1] || '<anonymous>', file: x[2], line: x[3], col: x[4] }; });
+  return stackCard('JavaScript', [{ head: headLine.trim(), cls: m[1], msg: m[2] || '', frames }], f => !/node_modules|node:internal|^node:|internal\/|webpack\/bootstrap|<anonymous>/.test(f.file),
+    f => `${f.fn} (${f.file}${f.line ? `:${f.line}:${f.col}` : ''})`);
+}
+
+/* ---------- curl · HTTP ---------- */
+function shellSplit(s){
+  const out = []; let cur = '', has = false, i = 0;
+  s = s.replace(/\\\r?\n/g, ' ').replace(/\^\r?\n/g, ' ');
+  while (i < s.length){
+    const c = s[i];
+    if (/\s/.test(c)){ if (has){ out.push(cur); cur = ''; has = false; } i++; continue; }
+    has = true;
+    if (c === "'"){ const j = s.indexOf("'", i + 1); if (j < 0) throw new Error('작은따옴표가 닫히지 않았어요'); cur += s.slice(i + 1, j); i = j + 1; continue; }
+    if (c === '$' && s[i + 1] === "'"){
+      i += 2; const bytes = [];
+      const flushB = () => { if (bytes.length){ cur += new TextDecoder().decode(new Uint8Array(bytes)); bytes.length = 0; } };
+      while (i < s.length && s[i] !== "'"){
+        if (s[i] === '\\'){ const n = s[i + 1];
+          if (n === 'x'){ bytes.push(parseInt(s.substr(i + 2, 2), 16)); i += 4; continue; }
+          flushB();
+          if (n === 'u'){ cur += String.fromCharCode(parseInt(s.substr(i + 2, 4), 16)); i += 6; continue; }
+          cur += { n: '\n', t: '\t', r: '\r', '0': '\0' }[n] ?? n; i += 2; continue; }
+        flushB(); cur += s[i++];
+      }
+      flushB(); i++; continue;
+    }
+    if (c === '"'){ i++; while (i < s.length && s[i] !== '"'){ if (s[i] === '\\' && /["\\$`]/.test(s[i + 1])){ cur += s[i + 1]; i += 2; continue; } cur += s[i++]; } i++; continue; }
+    if (c === '\\'){ cur += s[i + 1] || ''; i += 2; continue; }
+    cur += c; i++;
+  }
+  if (has) out.push(cur);
+  return out;
+}
+function parseCurl(s){
+  let a; try { a = shellSplit(s); } catch(e){ return null; }
+  if (!a.length || !/^curl(\.exe)?$/.test(a[0])) return null;
+  const r = { method: null, url: null, headers: [], data: [], form: [], user: null, cookie: null, get: false, flags: [] };
+  const VAL = new Set(['-o', '--output', '-m', '--max-time', '--connect-timeout', '-x', '--proxy', '--retry', '-w', '--write-out', '--cacert', '--cert', '--key', '-E', '-T', '--upload-file', '-r', '--range', '-c', '--cookie-jar', '--resolve', '--limit-rate', '-K', '--config', '--interface', '--max-redirs', '-U', '--proxy-user', '--connect-to']);
+  for (let i = 1; i < a.length; i++){
+    let t = a[i], v; let m;
+    if ((m = t.match(/^(--[\w-]+)=([\s\S]*)$/))){ t = m[1]; v = m[2]; }
+    else if ((m = t.match(/^-([XHdubAeF])([\s\S]+)$/))){ t = '-' + m[1]; v = m[2]; }
+    const val = () => v !== undefined ? v : (a[++i] ?? '');
+    switch (t){
+      case '-X': case '--request': r.method = val().toUpperCase(); break;
+      case '-H': case '--header': r.headers.push(val()); break;
+      case '-d': case '--data': case '--data-raw': case '--data-binary': case '--data-ascii': r.data.push(val()); break;
+      case '--data-urlencode': { const x = val(); const k = x.indexOf('='); r.data.push(k > 0 ? x.slice(0, k + 1) + encodeURIComponent(x.slice(k + 1)) : encodeURIComponent(x.replace(/^=/, ''))); break; }
+      case '--json': r.data.push(val()); r.headers.push('Content-Type: application/json', 'Accept: application/json'); break;
+      case '-F': case '--form': case '--form-string': r.form.push(val()); break;
+      case '-u': case '--user': r.user = val(); break;
+      case '-b': case '--cookie': r.cookie = val(); break;
+      case '-A': case '--user-agent': r.headers.push('User-Agent: ' + val()); break;
+      case '-e': case '--referer': r.headers.push('Referer: ' + val()); break;
+      case '-G': case '--get': r.get = true; break;
+      case '-I': case '--head': r.method = r.method || 'HEAD'; r.flags.push(t); break;
+      case '--url': r.url = val(); break;
+      default:
+        if (VAL.has(t)) r.flags.push(t + ' ' + val());
+        else if (/^-/.test(t)) r.flags.push(t);
+        else if (!r.url) r.url = t;
+    }
+  }
+  if (!r.url) return null;
+  if (!/^[a-z][\w+.-]*:\/\//i.test(r.url)) r.url = 'http://' + r.url;
+  let body = r.data.join('&');
+  if (r.get && body){ r.url += (r.url.includes('?') ? '&' : '?') + body; body = ''; }
+  r.body = body;
+  r.method = r.method || (body || r.form.length ? 'POST' : 'GET');
+  r.hdrs = r.headers.map(h => { const k = h.indexOf(':'); return k > 0 ? [h.slice(0, k).trim(), h.slice(k + 1).trim()] : [h.replace(/;$/, ''), '']; });
+  if (r.cookie && !/^[^=]+$/.test(r.cookie)) r.hdrs.push(['Cookie', r.cookie]);
+  if (r.user) r.hdrs.push(['Authorization', 'Basic ' + btoa(String.fromCharCode(...enc.encode(r.user)))]);
+  return r;
+}
+function pyLit(v, ind = ''){
+  if (v === null) return 'None'; if (v === true) return 'True'; if (v === false) return 'False';
+  if (typeof v === 'number') return String(v); if (typeof v === 'string') return JSON.stringify(v);
+  const n = ind + '    ';
+  if (Array.isArray(v)) return v.length ? `[\n${v.map(x => n + pyLit(x, n)).join(',\n')},\n${ind}]` : '[]';
+  const e = Object.entries(v); return e.length ? `{\n${e.map(([k, x]) => `${n}${JSON.stringify(k)}: ${pyLit(x, n)}`).join(',\n')},\n${ind}}` : '{}';
+}
+function curlCode(r){
+  let json = null; try { if (r.body) json = JSON.parse(r.body); } catch(e){}
+  const H = r.hdrs.filter(([k]) => !/^content-length$/i.test(k));
+  const fetchH = H.length ? `  headers: {\n${H.map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)},`).join('\n')}\n  },\n` : '';
+  const fetchB = r.body ? `  body: ${json != null ? `JSON.stringify(${JSON.stringify(json, null, 2).replace(/\n/g, '\n  ')})` : JSON.stringify(r.body)},\n` : '';
+  const fetchCode = `const res = await fetch(${JSON.stringify(r.url)}, {\n  method: ${JSON.stringify(r.method)},\n${fetchH}${fetchB}});\nconsole.log(res.status, await res.text());`;
+  const pyH = H.filter(([k, v]) => !(json != null && /^content-type$/i.test(k) && /json/i.test(v)));
+  const pyArgs = [JSON.stringify(r.url), pyH.length ? `headers=${pyLit(Object.fromEntries(pyH), '    ')}` : '', r.body ? (json != null ? `json=${pyLit(json, '    ')}` : `data=${JSON.stringify(r.body)}`) : ''].filter(Boolean);
+  const pm = r.method.toLowerCase(), known = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'].includes(pm);
+  const pyCode = `import requests\n\nresp = requests.${known ? pm : 'request'}(\n${(known ? [] : [JSON.stringify(r.method)]).concat(pyArgs).map(x => '    ' + x).join(',\n')},\n)\nprint(resp.status_code, resp.text)`;
+  return { fetchCode, pyCode, json };
+}
+const SENSITIVE_HDR = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|x-auth-token|x-access-token|x-csrf-token|x-xsrf-token)$/i;
+function headerTable(hdrs){
+  return `<table class="kv">${hdrs.map(([k, v]) => { const tag = quickTag(v) || (/^bearer\s+\S+/i.test(v) ? 'Bearer' : /^basic\s+\S+/i.test(v) ? 'Basic' : '');
+    return `<tr><td>${escH(k)}${SENSITIVE_HDR.test(k) ? ' <span class="pill r">민감</span>' : ''}</td><td class="v">${cp(v)}${tag ? ` <span class="pill b">${tag}</span> <button class="abtn mini" data-open="smart" data-v="${keep(v)}">분석 →</button>` : ''}</td></tr>`; }).join('')}</table>`;
+}
+function analyzeCurl(s){
+  if (!/^curl(\.exe)?\s/i.test(s)) return null;
+  const r = parseCurl(s); if (!r) return null;
+  const { fetchCode, pyCode, json } = curlCode(r);
+  const notes = [];
+  if (r.hdrs.some(([k]) => SENSITIVE_HDR.test(k))) notes.push(['r', '인증 토큰·쿠키가 들어 있어요. 메신저·이슈에 공유하기 전에 지우세요.']);
+  if (r.flags.some(f => /^(-k|--insecure)$/.test(f))) notes.push(['', '-k(--insecure): 인증서 검증을 끈 요청이에요.']);
+  const flags = r.flags.length ? [['옵션', escH(r.flags.join(' '))]] : [];
+  return { label: 'curl', title: 'curl 명령 분석', meta: `${r.method} · 헤더 ${r.hdrs.length}개`, copy: r.url,
+    actions: [['fetch 코드 복사', fetchCode], ['Python requests 복사', pyCode]],
+    next: json != null ? r.body : null,
+    html: notesHTML(notes) + kvTable([['메서드', `<b>${escH(r.method)}</b>`], ['URL', cp(r.url) + ` <button class="abtn mini" data-open="smart" data-v="${keep(r.url)}">URL 분석 →</button>`], ...flags]) +
+      (r.hdrs.length ? `<div class="sec">헤더 (${r.hdrs.length})</div>${headerTable(r.hdrs)}` : '') +
+      (r.form.length ? `<div class="sec">폼 필드 (-F)</div>${kvTable(r.form.map(f => { const k = f.indexOf('='); return [f.slice(0, k), cp(f.slice(k + 1))]; }))}` : '') +
+      (r.body && json == null ? `<div class="sec">본문</div>${preCode(r.body)}` : '') + (json != null ? '<div class="desc" style="margin-top:6px">본문 JSON은 다음 단계에서 보여드려요.</div>' : '') };
+}
+function analyzeHttpMsg(s){
+  const m = s.match(/^(?:([A-Z]+) (\S+) HTTP\/[\d.]+|HTTP\/([\d.]+) (\d{3})(?: ([^\r\n]*))?)\r?\n/);
+  if (!m) return null;
+  const sep = s.search(/\r?\n\r?\n/);
+  const head = sep >= 0 ? s.slice(0, sep) : s, body = sep >= 0 ? s.slice(sep).replace(/^\r?\n\r?\n/, '') : '';
+  const hdrs = head.split(/\r?\n/).slice(1).map(l => { const k = l.indexOf(':'); return k > 0 ? [l.slice(0, k).trim(), l.slice(k + 1).trim()] : null; }).filter(Boolean);
+  const isReq = !!m[1], code = +m[4];
+  const top = isReq ? [['요청', `<b>${escH(m[1])}</b> ${cp(m[2])}`]] : [['상태', `<b>${code}</b> ${escH(m[5] || '')} <span class="desc">${escH(HTTP_STATUS[code] || '')}</span>`]];
+  let bodyIsJson = false; try { if (body.trim()) { JSON.parse(body); bodyIsJson = true; } } catch(e){}
+  return { label: isReq ? 'HTTP 요청' : 'HTTP 응답', title: isReq ? 'HTTP 요청 메시지' : 'HTTP 응답 메시지', meta: `헤더 ${hdrs.length}개${body ? ' · 본문 ' + fmtB(enc.encode(body).length) : ''}`,
+    pill: !isReq ? `<span class="pill ${code < 300 ? 'g' : code < 400 ? 'b' : code < 500 ? 'y' : 'r'}">${code}</span>` : '', copy: body || head, next: bodyIsJson ? body : null,
+    html: kvTable(top) + (hdrs.length ? `<div class="sec">헤더 (${hdrs.length})</div>${headerTable(hdrs)}` : '') + (body && !bodyIsJson ? `<div class="sec">본문</div>${preCode(body.slice(0, 20000))}` : '') };
+}
+const KNOWN_HDR = /^(:?(authority|method|path|scheme|status)|host|accept(-[\w-]+)?|authorization|cache-control|connection|content-[\w-]+|cookie|set-cookie|origin|pragma|referer|user-agent|date|server|etag|location|vary|expires|last-modified|if-[\w-]+|keep-alive|transfer-encoding|upgrade|via|www-authenticate|strict-transport-security|access-control-[\w-]+|x-[\w-]+|sec-[\w-]+|priority|dnt|te|age|allow|link|range|forwarded|retry-after|alt-svc|report-to|nel|permissions-policy|referrer-policy|cross-origin-[\w-]+)$/i;
+function analyzeHeaders(s){
+  const ls = s.split(/\r?\n/).filter(l => l.trim()); if (ls.length < 2) return null;
+  const hdrs = ls.map(l => { const m = l.match(/^(:?[A-Za-z][A-Za-z0-9-]*):\s?(.*)$/); return m ? [m[1], m[2].trim()] : null; });
+  if (hdrs.some(h => !h)) return null;
+  if (hdrs.filter(([k]) => KNOWN_HDR.test(k)).length / hdrs.length < 0.5) return null;
+  const notes = hdrs.some(([k]) => SENSITIVE_HDR.test(k)) ? [['r', '인증 토큰·쿠키가 들어 있어요. 공유 전에 지우세요.']] : [];
+  const j = JSON.stringify(Object.fromEntries(hdrs), null, 2);
+  return { label: 'HTTP 헤더', title: 'HTTP 헤더', meta: `${hdrs.length}개`, copy: j, actions: [['JSON으로 복사', j]], html: notesHTML(notes) + headerTable(hdrs) };
+}
+function analyzeBasicAuth(s){
+  const m = s.match(/^(?:(?:proxy-)?authorization:\s*)?basic\s+([A-Za-z0-9+/=_-]+)$/i); if (!m) return null;
+  const b = b64ToBytes(m[1]); const t = b && utf8(b); if (!t || !printable(t)) return null;
+  const k = t.indexOf(':'), user = k >= 0 ? t.slice(0, k) : t, pw = k >= 0 ? t.slice(k + 1) : '';
+  return { label: 'Basic 인증', title: 'HTTP Basic 인증 헤더', copy: t, html: notesHTML([['r', 'Basic 인증은 Base64일 뿐 암호화가 아니에요. 누구나 이렇게 아이디·비밀번호를 볼 수 있어요.']]) +
+    kvTable([['사용자', cp(user)], ['비밀번호', cp(pw, escH(maskMid(pw, 1, 1)) + ' <span class="desc">클릭하면 원문 복사</span>')]]) };
+}
+const COOKIE_ATTR = /^(path|domain|expires|max-age|secure|httponly|samesite|partitioned|priority)$/i;
+function analyzeCookie(s){
+  const isSet = /^set-cookie:/i.test(s), isCk = /^cookie:/i.test(s);
+  const body = s.replace(/^(set-)?cookie:\s*/i, '').replace(/;\s*$/, '');
+  if (!isSet && !body.includes(';')) return null;
+  const kv = body.split(';').map(x => x.trim()).filter(Boolean).map(x => { const k = x.indexOf('='); return k > 0 ? [x.slice(0, k).trim(), x.slice(k + 1).trim()] : [x, null]; });
+  if (!kv.length || kv[0][1] == null || !/^[^\s=;,]+$/.test(kv[0][0])) return null;
+  const [name, value] = kv[0], attrs = kv.slice(1);
+  if (isSet || (!isCk && attrs.length && attrs.every(([k]) => COOKIE_ATTR.test(k)))){
+    const has = n => attrs.find(([k]) => k.toLowerCase() === n);
+    const notes = [];
+    if (!has('httponly')) notes.push(['', 'HttpOnly가 없어요. 자바스크립트(document.cookie)로 읽을 수 있어서 세션 쿠키라면 XSS에 취약해요.']);
+    if (!has('secure')) notes.push(['', 'Secure가 없어요. HTTP(평문)로도 전송돼요.']);
+    const ss = has('samesite');
+    if (ss && /none/i.test(ss[1] || '') && !has('secure')) notes.push(['r', 'SameSite=None은 Secure가 있어야 해요. 브라우저가 이 쿠키를 거부해요.']);
+    if (!ss) notes.push(['i', 'SameSite가 없으면 브라우저 기본값(대부분 Lax)이 적용돼요.']);
+    const rows = attrs.map(([k, v]) => [k, v != null ? cp(v) + (/^expires$/i.test(k) && !isNaN(Date.parse(v)) ? ` <span class="desc">${escH(fmtKST(Date.parse(v)))} · ${escH(rel(Date.parse(v)))}</span>` : /^max-age$/i.test(k) && /^\d+$/.test(v) ? ` <span class="desc">${escH(dur(+v * 1000))}</span>` : '') : '<span class="pill g" style="margin-left:0">켜짐</span>']);
+    const tag = quickTag(value);
+    return { label: 'Set-Cookie', title: 'Set-Cookie 헤더', meta: has('expires') || has('max-age') ? '영구 쿠키' : '세션 쿠키', copy: value,
+      html: notesHTML(notes) + kvTable([['이름', cp(name)], ['값', cp(value) + (tag ? ` <span class="pill b">${tag}</span> <button class="abtn mini" data-open="smart" data-v="${keep(value)}">분석 →</button>` : '')]]) + (rows.length ? `<div class="sec">속성</div>${kvTable(rows)}` : '') };
+  }
+  if (kv.length >= 2 && kv.every(([k, v]) => v != null && /^[^\s=;,]+$/.test(k))){
+    const j = JSON.stringify(Object.fromEntries(kv), null, 2);
+    return { label: 'Cookie', title: 'Cookie 헤더', meta: `쿠키 ${kv.length}개`, copy: j, actions: [['JSON으로 복사', j]], html: paramTable(kv.map(([k, v]) => [k, decodeSafe(v)])) };
+  }
+  return null;
+}
+
+/* ---------- 여러 줄 데이터: JSON Lines · YAML · properties/.env · 표 ---------- */
+function gridHTML(cols, rows, max = 200){
+  const cell = x => x === null || x === undefined ? `<td class="nul">${x === null ? 'null' : ''}</td>` : typeof x === 'number' ? `<td class="num">${x}</td>` : typeof x === 'object' ? `<td>${escH(JSON.stringify(x))}</td>` : `<td>${escH(String(x))}</td>`;
+  return `<div style="overflow:auto;max-height:420px"><table class="grid"><thead><tr><th>#</th>${cols.map(c => `<th>${escH(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, max).map((r, i) => `<tr><td class="nul">${i + 1}</td>${cols.map(c => cell(r[c])).join('')}</tr>`).join('')}</tbody></table></div>` +
+    (rows.length > max ? `<div class="desc">… ${fmtN(rows.length - max)}행 더 있어요</div>` : '');
+}
+function analyzeNDJSON(s){
+  const ls = s.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (ls.length < 2) return null;
+  const vals = []; for (const l of ls){ if (!/^[\[{]/.test(l)) return null; try { vals.push(JSON.parse(l)); } catch(e){ return null; } }
+  const arr = '[\n' + ls.map(l => '  ' + l).join(',\n') + '\n]';
+  const { cols, rows } = tableFromJSON(vals, true);
+  return { label: 'JSON Lines', title: 'JSON Lines (NDJSON) — 한 줄에 JSON 하나', meta: `${fmtN(ls.length)}줄`, copy: arr, open: ['jsontable', arr], actions: [['JSON 배열로 복사', arr]], html: gridHTML(cols, rows) };
+}
+function analyzeYAML(s){
+  if (!/\n/.test(s) || /^[\[{]/.test(s)) return null;
+  const ls = s.split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l));
+  if (ls.length < 2 || !/^(---|-\s|[\w"'.\-\/$@]+[^:]*:(\s|$))/.test(ls[0])) return null;
+  const good = ls.filter(l => /^\s*(-(\s|$)|---|\.\.\.|[^\s:#][^:#]*:(\s|$))/.test(l) || /^\s+\S/.test(l)).length;
+  if (good / ls.length < 0.8 || !ls.some(l => /^\s*(-\s+)?[^\s:#\-][^:#]*:(\s|$)/.test(l))) return null;
+  let v; try { const docs = yamlParseAll(s); v = docs.length === 1 ? docs[0] : docs; } catch(e){ return null; }
+  if (!v || typeof v !== 'object' || !Object.keys(v).length) return null;
+  const j = JSON.stringify(v, null, 2);
+  return { label: 'YAML', title: 'YAML → JSON', meta: `${ls.length}줄`, copy: j, open: ['yaml', s], actions: [['JSON 압축 복사', JSON.stringify(v)]], html: `<pre class="code">${hlJSON(j)}</pre>` };
+}
+const SECRET_KEY = /pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key|credential|auth/i;
+function analyzeProps(s){
+  if (!/\n/.test(s)) return null;
+  const ls = s.split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^[#!]/.test(l));
+  if (ls.length < 2) return null;
+  const pairs = []; for (const l of ls){ const m = l.match(/^(?:export\s+)?([A-Za-z_][\w.\-\[\]]*)\s*=\s*(.*)$/); if (!m) return null; pairs.push([m[1], m[2].replace(/^(["'])([\s\S]*)\1$/, '$2').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))]); }
+  const env = pairs.every(([k]) => /^[A-Z_][A-Z0-9_]*$/.test(k));
+  const secrets = pairs.filter(([k]) => SECRET_KEY.test(k)).length;
+  const obj = {}; let conflict = false;
+  pairs.forEach(([k, v]) => { const conv = /^-?\d+(\.\d+)?$/.test(v) && v.length < 16 && !/^0\d/.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v;
+    if (env){ obj[k] = conv; return; }
+    const path = k.split('.'); let o = obj;
+    for (let i = 0; i < path.length - 1; i++){ if (o[path[i]] != null && typeof o[path[i]] !== 'object'){ conflict = true; o = null; break; } o = o[path[i]] = o[path[i]] || {}; }
+    if (o) { if (typeof o[path[path.length - 1]] === 'object') conflict = true; else o[path[path.length - 1]] = conv; } });
+  const y = yamlDump(obj), j = JSON.stringify(obj, null, 2);
+  const notes = [];
+  if (secrets) notes.push(['r', `비밀번호·토큰으로 보이는 값이 ${secrets}개 있어요. 저장소에 커밋하거나 공유하지 마세요.`]);
+  if (conflict) notes.push(['', 'a=1 과 a.b=2 처럼 YAML로 바꿀 수 없는 키가 있어서 일부는 빠졌어요.']);
+  return { label: env ? '.env' : 'properties', title: env ? '환경 변수 파일 (.env)' : 'Java .properties', meta: `${pairs.length}개`, copy: env ? j : y,
+    actions: env ? [['JSON으로 복사', j]] : [['YAML로 복사 (application.yml)', y], ['JSON으로 복사', j]],
+    html: notesHTML(notes) + `<table class="kv">${pairs.map(([k, v]) => `<tr><td>${escH(k)}${SECRET_KEY.test(k) ? ' <span class="pill r">비밀값</span>' : ''}</td><td class="v">${cp(v)}</td></tr>`).join('')}</table>` +
+      (env ? '' : `<div class="sec">YAML (application.yml)</div><pre class="code">${hlYAML(y)}</pre>`) };
+}
+function analyzeTable(s){
+  const ls = s.split(/\r?\n/).filter(l => l.trim()); if (ls.length < 2) return null;
+  let rows, how;
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  if (ls.length >= 3 && ls.every(l => /^\s*[+|]/.test(l)) && ls.some(l => /^\s*\+[-+]+\+\s*$/.test(l))){
+    rows = ls.filter(l => !/^\s*\+[-+]+\+\s*$/.test(l)).map(cells); how = 'MySQL 콘솔 출력';
+  } else if (ls.length >= 3 && /^\s*-+(\+-+)+\s*$/.test(ls[1]) && ls[0].includes('|')){
+    rows = ls.filter((l, i) => i !== 1 && !/^\(\d+ rows?\)$/.test(l.trim())).map(cells); how = 'PostgreSQL psql 출력';
+  } else if (ls.length >= 3 && ls.every(l => /^\s*\|.*\|\s*$/.test(l)) && /^\s*\|(\s*:?-{3,}:?\s*\|)+\s*$/.test(ls[1])){
+    rows = ls.filter((_, i) => i !== 1).map(l => l.trim().slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'))); how = '마크다운 표';
+  } else {
+    for (const d of ['\t', ',', ';', '|']){
+      if (!ls.every(l => l.includes(d))) continue;
+      const p = csvParse(s.trim(), d).rows; const n = p[0].length;
+      if (n >= 2 && p.length >= 2 && p.every(r => r.length === n)){ rows = p; how = { '\t': '탭 구분 (엑셀 복사)', ',': 'CSV (쉼표)', ';': '세미콜론 구분', '|': '파이프 구분' }[d]; break; }
+    }
+  }
+  if (!rows) return null;
+  if (rows.some(r => r.length !== rows[0].length)) return null;
+  const head = /MySQL|psql/.test(how) || rows[0].every(c => c && !/^-?\d+(\.\d+)?$/.test(c)) && new Set(rows[0]).size === rows[0].length;
+  const cols = head ? rows[0] : rows[0].map((_, i) => 'col' + (i + 1));
+  const conv = x => /^-?\d+(\.\d+)?$/.test(x) && x.length < 16 && !/^0\d/.test(x) ? Number(x) : x === 'true' ? true : x === 'false' ? false : x === 'NULL' && /MySQL|psql/.test(how) ? null : x;
+  const data = (head ? rows.slice(1) : rows).map(r => Object.fromEntries(cols.map((c, i) => [c, conv(r[i] ?? '')])));
+  const j = JSON.stringify(data, null, 2);
+  const tsv = [cols, ...data.map(r => cols.map(c => r[c]))].map(r => r.join('\t')).join('\n');
+  const md = [`| ${cols.join(' | ')} |`, `| ${cols.map(() => '---').join(' | ')} |`, ...data.map(r => `| ${cols.map(c => String(r[c]).replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n');
+  const csv = [cols, ...data.map(r => cols.map(c => r[c]))].map(r => r.map(c => csvCell(c, ',')).join(',')).join('\n');
+  return { label: '표', title: `표 데이터 — ${how}`, meta: `${fmtN(data.length)}행 × ${cols.length}열${head ? '' : ' · 헤더 없음'}`, copy: j, open: ['csv', csv],
+    actions: [['JSON 복사', j], ['엑셀용(TSV) 복사', tsv], ['마크다운 표 복사', md]], html: gridHTML(cols, data) };
+}
+
+/* ---------- Java/Kotlin toString() → JSON ---------- */
+function javaToStringJSON(src){
+  const s = src.trim(); let i = 0;
+  const ws = () => { while (/\s/.test(s[i] || '')) i++; };
+  const CLOSE = { '(': ')', '{': '}', '[': ']' };
+  function raw(stops, inObj){
+    const st = i; let depth = 0;
+    for (; i < s.length; i++){
+      const c = s[i];
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)){ if (!depth) break; depth--; }
+      else if (c === ',' && !depth && (!inObj || /^,\s*[\w$.\-]+=/.test(s.slice(i)))) break;
+    }
+    return s.slice(st, i).trim();
+  }
+  const scalar = t => t === 'null' ? 'null' : t === 'true' || t === 'false' ? t : /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(t) ? t : JSON.stringify(/^'([\s\S]*)'$/.test(t) ? t.slice(1, -1) : /^"([\s\S]*)"$/.test(t) ? t.slice(1, -1) : t);
+  function pairs(close){   // k=v, k=v … close
+    const out = [];
+    ws(); if (s[i] === close){ i++; return '{}'; }
+    while (i < s.length){
+      ws(); const km = s.slice(i).match(/^([\w$.\-]+)=/); if (!km) throw 0;
+      i += km[0].length; out.push(JSON.stringify(km[1]) + ':' + value(true));
+      ws(); if (s[i] === ','){ i++; continue; } if (s[i] === close){ i++; break; } throw 0;
+    }
+    return '{' + out.join(',') + '}';
+  }
+  function value(inObj){
+    ws();
+    const om = s.slice(i).match(/^([A-Z][\w$]*(?:\.[\w$]+)*)\s*([({\[])(?=\s*([\w$]+=|[)}\]]))/);
+    if (om){ i += om[0].length; return pairs(CLOSE[om[2]]); }
+    if (s[i] === '{' && /^\{\s*([\w$.\-]+=|\})/.test(s.slice(i))){ i++; return pairs('}'); }
+    if (s[i] === '['){ i++; const out = []; ws(); if (s[i] === ']'){ i++; return '[]'; }
+      while (i < s.length){ out.push(value(false)); ws(); if (s[i] === ','){ i++; continue; } if (s[i] === ']'){ i++; break; } throw 0; }
+      return '[' + out.join(',') + ']'; }
+    if (s[i] === "'" ){ const j = s.indexOf("'", i + 1); const ahead = s.slice(j + 1).trimStart()[0]; if (j > 0 && (!ahead || ',)}]'.includes(ahead))){ const t = s.slice(i, j + 1); i = j + 1; return scalar(t); } }
+    return scalar(raw(null, inObj));
+  }
+  try { const v = value(false); ws(); if (i !== s.length) return null; JSON.parse(v); return v; } catch(e){ return null; }
+}
+function analyzeToString(s){
+  if (!/^([A-Z][\w$]*(?:\.[\w$]+)*\s*[({\[]\s*[\w$]+=|\{\s*[\w$.\-]+=)/.test(s)) return null;
+  const j = javaToStringJSON(s); if (!j) return null;
+  const cls = (s.match(/^([A-Z][\w$.]*)/) || [])[1];
+  const pretty = JSON.stringify(JSON.parse(j), null, 2);
+  return { label: 'toString', title: cls ? `Java/Kotlin toString() → JSON (${cls})` : 'Java Map.toString() → JSON', copy: j, next: j,
+    html: notesHTML([['i', 'Lombok @ToString·Kotlin data class·IntelliJ 생성 toString·Map 출력을 JSON으로 바꿨어요. 문자열 안에 쉼표가 있으면 경계가 어긋날 수 있어요.']]) + `<pre class="code">${hlJSON(pretty)}</pre>` };
+}
+
+/* ---------- 키 · 인증서 · 비밀값 ---------- */
+const PEM_KIND = { 'CERTIFICATE REQUEST': ['CSR (인증서 서명 요청)', 'i'], 'NEW CERTIFICATE REQUEST': ['CSR (인증서 서명 요청)', 'i'], 'PUBLIC KEY': ['공개 키 (SPKI)', 'g'], 'RSA PUBLIC KEY': ['RSA 공개 키 (PKCS#1)', 'g'],
+  'PRIVATE KEY': ['개인 키 (PKCS#8)', 'r'], 'RSA PRIVATE KEY': ['RSA 개인 키 (PKCS#1)', 'r'], 'EC PRIVATE KEY': ['EC 개인 키', 'r'], 'ENCRYPTED PRIVATE KEY': ['암호화된 개인 키 (PKCS#8)', 'y'], 'OPENSSH PRIVATE KEY': ['OpenSSH 개인 키', 'r'],
+  'DSA PRIVATE KEY': ['DSA 개인 키', 'r'], 'PGP PUBLIC KEY BLOCK': ['PGP 공개 키', 'g'], 'PGP PRIVATE KEY BLOCK': ['PGP 개인 키', 'r'], 'PGP MESSAGE': ['PGP 암호문', 'i'], 'PGP SIGNATURE': ['PGP 서명', 'i'], 'X509 CRL': ['인증서 폐기 목록 (CRL)', 'i'], 'PKCS7': ['PKCS#7 인증서 묶음', 'i'] };
+function analyzePEM(s){
+  const m = s.match(/^-----BEGIN ([A-Z0-9 ]+)-----/); if (!m || m[1] === 'CERTIFICATE') return null;
+  const [name, lvl] = PEM_KIND[m[1]] || [m[1], 'i'];
+  const body = s.replace(/-----(BEGIN|END) [A-Z0-9 ]+-----/g, '').replace(/^[\w-]+:.*$/gm, '').replace(/\s+/g, '');
+  const bytes = b64ToBytes(body);
+  const notes = lvl === 'r' ? [['r', '개인 키(비밀 키)예요! 메신저·이슈·로그에 붙여넣었다면 노출된 것으로 보고 새 키로 교체하세요. 이 페이지는 외부로 아무것도 보내지 않아요.']]
+    : lvl === 'y' ? [['', '비밀번호로 암호화된 개인 키예요. 그래도 공유는 피하세요.']] : [];
+  return { label: 'PEM', title: 'PEM — ' + name, meta: bytes ? fmtB(bytes.length) : '', pill: `<span class="pill ${lvl === 'r' ? 'r' : lvl === 'g' ? 'g' : 'b'}">${escH(m[1])}</span>`, html: notesHTML(notes) + kvTable([['종류', escH(name)], ['형식', 'PEM (Base64로 감싼 DER)'], bytes ? ['크기', fmtB(bytes.length)] : null]) };
+}
+async function analyzeSSHKey(s){
+  const m = s.match(/^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)\s+([A-Za-z0-9+/]+={0,2})(?:\s+(.*))?$/);
+  if (!m) return null;
+  const b = b64ToBytes(m[2]); if (!b) return null;
+  let bits = { 'ssh-ed25519': 256, 'ecdsa-sha2-nistp256': 256, 'ecdsa-sha2-nistp384': 384, 'ecdsa-sha2-nistp521': 521 }[m[1]] || null;
+  if (m[1] === 'ssh-rsa'){ try { const dv = new DataView(b.buffer); let o = 0; const rd = () => { const n = dv.getUint32(o); o += 4; const x = b.subarray(o, o + n); o += n; return x; }; rd(); rd(); const n = rd(); bits = (n.length - (n[0] === 0 ? 1 : 0)) * 8; } catch(e){} }
+  let fp = ''; try { fp = 'SHA256:' + bytesToB64(await digest('SHA-256', b)).replace(/=+$/, ''); } catch(e){}
+  return { label: 'SSH 공개 키', title: 'SSH 공개 키 (authorized_keys 형식)', meta: m[1], html: notesHTML([['g', '공개 키라 공유해도 괜찮아요. 서버의 ~/.ssh/authorized_keys 에 넣는 값이에요.']]) +
+    kvTable([['알고리즘', escH(m[1])], bits ? ['키 길이', `${bits}비트${m[1] === 'ssh-rsa' && bits < 2048 ? ' <span class="pill r">너무 짧아요</span>' : ''}`] : null, fp ? ['지문', cp(fp), 'ssh-keygen -lf 와 같은 값'] : null, m[3] ? ['주석', cp(m[3])] : null]) };
+}
+const SECRET_PATTERNS = [
+  [/^AKIA[0-9A-Z]{16}$/, 'AWS 액세스 키 ID'], [/^ASIA[0-9A-Z]{16}$/, 'AWS 임시 액세스 키 ID (STS)'], [/^gh[pousr]_[A-Za-z0-9]{36,}$/, 'GitHub 토큰'], [/^github_pat_[A-Za-z0-9_]{50,}$/, 'GitHub 세분화 토큰'],
+  [/^glpat-[A-Za-z0-9_-]{20,}$/, 'GitLab 개인 액세스 토큰'], [/^xox[baprs]-[A-Za-z0-9-]{10,}$/, 'Slack 토큰'], [/^https:\/\/hooks\.slack\.com\/services\/\S+$/, 'Slack 웹훅 URL'], [/^AIza[0-9A-Za-z_-]{35}$/, 'Google API 키'],
+  [/^ya29\.[0-9A-Za-z_-]{20,}$/, 'Google OAuth 액세스 토큰'], [/^sk-ant-[A-Za-z0-9_-]{20,}$/, 'Anthropic API 키'], [/^sk-(proj-)?[A-Za-z0-9_-]{20,}$/, 'OpenAI API 키'], [/^(sk|rk)_(live|test)_[0-9A-Za-z]{16,}$/, 'Stripe 비밀 키'],
+  [/^pk_(live|test)_[0-9A-Za-z]{16,}$/, 'Stripe 공개 키'], [/^npm_[A-Za-z0-9]{36}$/, 'npm 토큰'], [/^\d{8,10}:[A-Za-z0-9_-]{35}$/, 'Telegram 봇 토큰'], [/^SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/, 'SendGrid API 키'],
+  [/^dop_v1_[a-f0-9]{64}$/, 'DigitalOcean 토큰'], [/^hf_[A-Za-z0-9]{30,}$/, 'Hugging Face 토큰']
+];
+function analyzeSecret(s){
+  const hit = SECRET_PATTERNS.find(([re]) => re.test(s)); if (!hit) return null;
+  const pub = /공개 키/.test(hit[1]);
+  return { label: '비밀 키', title: hit[1] + '로 보여요', pill: `<span class="pill ${pub ? 'y' : 'r'}">${pub ? '공개용' : '비밀값'}</span>`, copy: s,
+    html: notesHTML([[pub ? 'i' : 'r', pub ? '클라이언트에 넣는 공개용 키예요. 그래도 허용 도메인·권한 제한을 걸어 두세요.' : '실제 키라면 이미 노출된 것으로 보고 즉시 폐기(rotate)하세요. 저장소·로그·메신저에 남지 않았는지도 확인하세요. 이 페이지는 외부로 아무것도 보내지 않아요.']]) +
+      kvTable([['종류', escH(hit[1])], ['마스킹', cp(maskMid(s, 6, 4))], ['길이', `${s.length}자`]]) };
+}
+function analyzePwHash(s){
+  let m;
+  const spring = s.match(/^\{(bcrypt|noop|pbkdf2|scrypt|argon2|sha256|SHA-1|SHA-256|MD5|ldap|MD4)\}([\s\S]+)$/);
+  const v = spring ? spring[2] : s;
+  const rows = []; let name = null;
+  if ((m = v.match(/^\$(2[abxy]?)\$(\d{2})\$([./A-Za-z0-9]{53})$/))){ name = 'bcrypt'; rows.push(['버전', escH('$' + m[1] + '$')], ['cost', `${+m[2]} <span class="desc">2^${+m[2]} = ${fmtN(2 ** +m[2])}회 반복${+m[2] < 10 ? ' · 10 이상 권장' : ''}</span>`], ['솔트', cp(m[3].slice(0, 22))], ['해시', cp(m[3].slice(22))]); }
+  else if ((m = v.match(/^\$(argon2(?:id|i|d))\$v=(\d+)\$m=(\d+),t=(\d+),p=(\d+)\$([^$]+)\$([^$]+)$/))){ name = 'Argon2'; rows.push(['종류', escH(m[1])], ['버전', escH(m[2])], ['메모리', `${fmtN(+m[3])} KiB`], ['반복 (t)', escH(m[4])], ['병렬도 (p)', escH(m[5])]); }
+  else if ((m = v.match(/^\$(1|5|6|y|7)\$(?:rounds=(\d+)\$)?([^$]*)\$([^$]+)$/))){ name = { 1: 'MD5-crypt (취약)', 5: 'SHA-256-crypt', 6: 'SHA-512-crypt (리눅스 /etc/shadow)', y: 'yescrypt (리눅스 /etc/shadow)', 7: 'scrypt' }[m[1]]; rows.push(['종류', escH(name)], m[2] ? ['rounds', escH(m[2])] : null, ['솔트', cp(m[3])]); }
+  else if ((m = v.match(/^pbkdf2_(sha\d+)\$(\d+)\$([^$]+)\$([^$]+)$/))){ name = 'PBKDF2 (Django)'; rows.push(['해시 함수', escH(m[1])], ['반복', fmtN(+m[2])], ['솔트', cp(m[3])]); }
+  else if (spring && spring[1] === 'noop'){ name = '평문 (noop)'; rows.push(['값', cp(v)]); }
+  else if (spring){ name = spring[1]; rows.push(['값', cp(v)]); }
+  if (!name) return null;
+  const notes = [['i', '비밀번호 해시예요. 단방향이라 원래 비밀번호로 되돌릴 수 없어요.']];
+  if (spring) notes.unshift(['i', `Spring Security DelegatingPasswordEncoder 형식이에요 ({${spring[1]}} 접두어).`]);
+  if (/noop|MD5|MD4|SHA-1|sha256|ldap/.test(spring ? spring[1] : '') || /MD5-crypt/.test(name)) notes.push(['r', '안전하지 않은 방식이에요. bcrypt·Argon2로 바꾸세요.']);
+  return { label: '비밀번호 해시', title: '비밀번호 해시 — ' + name, copy: s, html: notesHTML(notes) + kvTable(rows) };
+}
+
+/* ---------- 데이터 URI · 연결 문자열 ---------- */
+async function analyzeDataURI(s){
+  const m = s.match(/^data:([\w.+-]+\/[\w.+-]+)?((?:;[\w-]+=[^;,]+)*)(;base64)?,([\s\S]*)$/i); if (!m) return null;
+  const mime = m[1] || 'text/plain', b64 = !!m[3];
+  const bytes = b64 ? b64ToBytes(m[4]) : enc.encode(decodeSafe(m[4])); if (!bytes) return null;
+  if (/^image\//i.test(mime)) return { label: '이미지', title: `Data URI → 이미지 (${mime})`, meta: fmtB(bytes.length), open: ['b64img', s], copy: b64 ? m[4] : bytesToB64(bytes),
+    html: `<img class="preview" alt="미리보기" src="${escH(s)}">` };
+  const t = utf8(bytes);
+  if (t != null && printable(t)) return { ...textStep('Data URI', `Data URI 디코딩 (${mime})`, t, fmtB(bytes.length)) };
+  return await bytesResult(bytes, 'Data URI', true);
+}
+const DB_PORT = { mysql: 3306, mariadb: 3306, postgresql: 5432, postgres: 5432, oracle: 1521, sqlserver: 1433, mongodb: 27017, redis: 6379, rediss: 6380, amqp: 5672, amqps: 5671, h2: null, clickhouse: 8123, kafka: 9092 };
+function analyzeConnStr(s){
+  let m = s.match(/^jdbc:([\w]+)(?::([\w]+))?:(.*)$/i), kind, rest;
+  const rows = [], notes = []; let params = [];
+  if (m){
+    kind = m[1].toLowerCase(); rest = m[3];
+    if (kind === 'oracle'){
+      const o = s.match(/@(?:\/\/)?([^:/]+):(\d+)([:/])([\w.$-]+)/);
+      rows.push(['DB', 'Oracle (' + escH(m[2] || 'thin') + ')']);
+      if (o) rows.push(['호스트', cp(o[1])], ['포트', escH(o[2])], [o[3] === '/' ? '서비스 이름' : 'SID', cp(o[4])]);
+      else rows.push(['주소', cp(s.split('@')[1] || s)]);
+    } else if (kind === 'sqlserver'){
+      const parts = s.replace(/^jdbc:sqlserver:\/\//i, '').split(';');
+      const [hp] = parts; const [host, port] = hp.split(':');
+      rows.push(['DB', 'SQL Server'], ['호스트', cp(host)], ['포트', escH(port || '1433')]);
+      params = parts.slice(1).filter(Boolean).map(p => { const k = p.indexOf('='); return [p.slice(0, k), p.slice(k + 1)]; });
+    } else {
+      const g = s.replace(/^jdbc:/i, '').match(/^([\w:+]+?):\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^/?;]+)(?:\/([^?;]*))?(?:[?;](.*))?$/);
+      if (!g){ rows.push(['DB', escH(kind)], ['주소', cp(rest)]); }
+      else { const hosts = g[4].split(',');
+        rows.push(['DB', escH(g[1])], [hosts.length > 1 ? '호스트 (여러 대)' : '호스트', hosts.map(h => cp(h)).join('<br>')]);
+        if (g[5]) rows.push(['데이터베이스', cp(decodeSafe(g[5]))]);
+        if (g[2]) rows.push(['사용자', cp(decodeSafe(g[2]))]);
+        if (g[3] != null){ rows.push(['비밀번호', cp(decodeSafe(g[3]), escH(maskMid(decodeSafe(g[3]), 1, 1)))]); notes.push(['r', 'URL에 비밀번호가 들어 있어요. 설정 파일·로그에 그대로 남지 않게 하세요.']); }
+        if (g[6]) params = g[6].split(/[&;]/).filter(Boolean).map(p => { const k = p.indexOf('='); return k > 0 ? [decodeSafe(p.slice(0, k)), decodeSafe(p.slice(k + 1))] : [p, '']; });
+      }
+    }
+  } else if ((m = s.match(/^(mongodb(?:\+srv)?|redis|rediss|postgres(?:ql)?|mysql|mariadb|amqps?|mssql|sqlserver|clickhouse|kafka|nats|memcached|cassandra|neo4j(?:\+s)?|bolt):\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/i))){
+    kind = m[1].toLowerCase(); const hosts = m[4].split(',');
+    rows.push(['종류', escH(m[1])], [hosts.length > 1 ? '호스트 (여러 대)' : '호스트', hosts.map(h => cp(h)).join('<br>')]);
+    if (m[5]) rows.push([/^redis/.test(kind) ? 'DB 번호' : '데이터베이스', cp(decodeSafe(m[5]))]);
+    if (m[2]) rows.push(['사용자', cp(decodeSafe(m[2]))]);
+    if (m[3] != null){ rows.push(['비밀번호', cp(decodeSafe(m[3]), escH(maskMid(decodeSafe(m[3]), 1, 1)))]); notes.push(['r', 'URL에 비밀번호가 들어 있어요. 설정 파일·로그에 그대로 남지 않게 하세요.']); }
+    if (m[6]) params = m[6].split('&').filter(Boolean).map(p => { const k = p.indexOf('='); return k > 0 ? [decodeSafe(p.slice(0, k)), decodeSafe(p.slice(k + 1))] : [p, '']; });
+    if (kind === 'rediss' || /^amqps|\+s$/.test(kind)) notes.push(['g', 'TLS(암호화) 연결이에요.']);
+  } else return null;
+  params.forEach(([k, v]) => { if (/^(password|pwd)$/i.test(k)) notes.push(['r', `파라미터 ${k}에 비밀번호가 들어 있어요.`]); if (/^useSSL$/i.test(k) && v === 'false') notes.push(['', 'useSSL=false: DB 연결이 암호화되지 않아요.']); if (/^allowPublicKeyRetrieval$/i.test(k) && v === 'true') notes.push(['i', 'allowPublicKeyRetrieval=true: SSL 없이 쓰면 중간자 공격에 취약해요.']); });
+  return { label: '연결 문자열', title: m && /^jdbc/i.test(s) ? 'JDBC URL' : 'DB·메시지 브로커 연결 문자열', meta: kind, copy: s,
+    html: notesHTML(notes) + kvTable(rows) + (params.length ? `<div class="sec">파라미터 (${params.length})</div>${kvTable(params.map(([k, v]) => [k, /^(password|pwd)$/i.test(k) ? cp(v, escH(maskMid(v, 1, 1))) : cp(v)]))}` : '') };
+}
+
+/* ---------- 네트워크: IP · CIDR · MAC ---------- */
+const ip4n = s => s.split('.').reduce((a, x) => a * 256 + +x, 0);
+const n2ip4 = n => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join('.');
+function ip4Kind(n){
+  const inR = (a, bits) => Math.floor(n / 2 ** (32 - bits)) === Math.floor(ip4n(a) / 2 ** (32 - bits));
+  if (inR('10.0.0.0', 8) || inR('172.16.0.0', 12) || inR('192.168.0.0', 16)) return ['사설 IP (RFC 1918)', 'b'];
+  if (inR('127.0.0.0', 8)) return ['루프백 (localhost)', 'b'];
+  if (inR('169.254.0.0', 16)) return ['링크 로컬 (DHCP 실패·클라우드 메타데이터)', 'y'];
+  if (inR('100.64.0.0', 10)) return ['CGNAT 공유 주소 (RFC 6598)', 'y'];
+  if (inR('224.0.0.0', 4)) return ['멀티캐스트', 'y'];
+  if (inR('0.0.0.0', 8)) return ['"이 네트워크" (0.0.0.0/8)', 'y'];
+  if (inR('240.0.0.0', 4)) return [n === 4294967295 ? '브로드캐스트' : '예약됨', 'y'];
+  if (inR('192.0.2.0', 24) || inR('198.51.100.0', 24) || inR('203.0.113.0', 24)) return ['문서용 예시 주소', 'y'];
+  return ['공인 IP', 'g'];
+}
+function analyzeIP(s){
+  let m = s.match(/^((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?:\/(\d{1,2})|:(\d{1,5}))?$/);
+  if (m){
+    const n = ip4n(m[1]), [kind, c] = ip4Kind(n), rows = [['종류', `<span class="pill ${c}" style="margin-left:0">${escH(kind)}</span>`]];
+    if (m[3]) rows.push(['포트', escH(m[3])]);
+    if (m[2] != null){
+      const p = +m[2]; if (p > 32) return null;
+      const size = 2 ** (32 - p), net = Math.floor(n / size) * size, bc = net + size - 1;
+      const mask = n2ip4(2 ** 32 - size), wild = n2ip4(size - 1);
+      rows.push(['네트워크', cp(n2ip4(net) + '/' + p) + (net !== n ? ' <span class="desc">입력한 주소는 네트워크 주소가 아니에요</span>' : '')], ['서브넷 마스크', cp(mask)], ['와일드카드', cp(wild)],
+        ['범위', `${cp(n2ip4(net))} ~ ${cp(n2ip4(bc))}`], ['사용 가능한 호스트', p >= 31 ? `${size}개 <span class="desc">/31·/32 특수</span>` : `${cp(n2ip4(net + 1))} ~ ${cp(n2ip4(bc - 1))} <span class="desc">${fmtN(size - 2)}개</span>`],
+        p < 31 ? ['브로드캐스트', cp(n2ip4(bc))] : null, ['주소 개수', fmtN(size)], ['AWS VPC라면', p <= 28 && p >= 16 ? `${fmtN(Math.max(0, size - 5))}개 사용 가능 <span class="desc">AWS는 서브넷마다 5개 예약</span>` : '<span class="desc">VPC 서브넷은 /16 ~ /28</span>']);
+    }
+    rows.push(['정수', cp(String(n))], ['16진수', cp('0x' + n.toString(16).toUpperCase().padStart(8, '0'))], ['2진수', cp(m[1].split('.').map(x => (+x).toString(2).padStart(8, '0')).join('.'))]);
+    return { label: m[2] != null ? 'CIDR' : 'IPv4', title: m[2] != null ? 'IPv4 CIDR 서브넷' : 'IPv4 주소', meta: kind, copy: m[1], html: kvTable(rows) };
+  }
+  m = s.match(/^\[?([0-9a-fA-F:]+(?:%\w+)?)\]?(?:\/(\d{1,3}))?$/);
+  if (m && m[1].includes(':') && (m[1].match(/:/g) || []).length >= 2){
+    const addr = m[1].replace(/%.*$/, ''); if ((addr.match(/::/g) || []).length > 1) return null;
+    let [l, r] = addr.split('::'); const L = l ? l.split(':') : [], R = r != null && r ? r.split(':') : [];
+    if (r == null && L.length !== 8) return null;
+    const groups = r == null ? L : [...L, ...Array(8 - L.length - R.length).fill('0'), ...R];
+    if (groups.length !== 8 || !groups.every(g => /^[0-9a-fA-F]{1,4}$/.test(g))) return null;
+    const full = groups.map(g => g.toLowerCase().padStart(4, '0')).join(':');
+    const short = (() => { const g = groups.map(x => parseInt(x, 16).toString(16)); let best = [-1, 0];
+      for (let i = 0; i < 8;){ if (g[i] === '0'){ let j = i; while (j < 8 && g[j] === '0') j++; if (j - i > best[1]) best = [i, j - i]; i = j; } else i++; }
+      if (best[1] < 2) return g.join(':'); return g.slice(0, best[0]).join(':') + '::' + g.slice(best[0] + best[1]).join(':'); })();
+    const f = full.slice(0, 4);
+    const kind = full === '0000:0000:0000:0000:0000:0000:0000:0001' ? '루프백 (::1)' : /^fe[89ab]/.test(f) ? '링크 로컬 (fe80::/10)' : /^f[cd]/.test(f) ? '고유 로컬 (사설, fc00::/7)' : /^ff/.test(f) ? '멀티캐스트' :
+      full.startsWith('0000:0000:0000:0000:0000:ffff') ? 'IPv4 매핑 주소' : /^2001:0db8/.test(full) ? '문서용 예시 주소' : /^[23]/.test(f) ? '글로벌 유니캐스트 (공인)' : '기타';
+    return { label: 'IPv6', title: 'IPv6 주소', meta: kind, copy: short, html: kvTable([['종류', escH(kind)], ['축약형', cp(short)], ['전체 표기', cp(full)], m[2] ? ['프리픽스', '/' + escH(m[2])] : null]) };
+  }
+  return null;
+}
+function analyzeMAC(s){
+  const m = s.match(/^([0-9a-fA-F]{2})([:-])(?:[0-9a-fA-F]{2}\2){4}[0-9a-fA-F]{2}$/) || s.match(/^([0-9a-fA-F]{2})[0-9a-fA-F]{2}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}$/);
+  if (!m) return null;
+  const h = s.replace(/[^0-9a-fA-F]/g, '').toLowerCase(), b0 = parseInt(h.slice(0, 2), 16);
+  const pairs = h.match(/../g);
+  return { label: 'MAC', title: 'MAC 주소', copy: pairs.join(':'), html: kvTable([['콜론', cp(pairs.join(':'))], ['하이픈 (Windows)', cp(pairs.join('-').toUpperCase())], ['점 (Cisco)', cp(h.match(/..../g).join('.'))], ['구분자 없음', cp(h)],
+    ['전송 방식', b0 & 1 ? '멀티캐스트' : '유니캐스트'], ['관리 주체', b0 & 2 ? '로컬 관리 (랜덤 MAC·가상 머신일 가능성)' : '제조사 할당 (OUI ' + escH(pairs.slice(0, 3).join(':').toUpperCase()) + ')']]) };
+}
+
+/* ---------- 식별자 · 숫자 ---------- */
+function analyzeObjectId(s){
+  if (!/^[0-9a-f]{24}$/i.test(s)) return null;
+  const sec = parseInt(s.slice(0, 8), 16), ms = sec * 1000, y = new Date(ms).getUTCFullYear();
+  if (y < 2009 || y > 2100) return null;
+  return { label: 'ObjectId', title: 'MongoDB ObjectId로 보여요', meta: rel(ms), copy: s, html: kvTable([['생성 시각', `${cp(fmtKST(ms))} <span class="desc">${rel(ms)}</span>`], ['epoch 초', cp(String(sec))], ['랜덤/머신', cp(s.slice(8, 18))], ['카운터', cp(String(parseInt(s.slice(18), 16)))]]) };
+}
+function luhn(d){ let sum = 0; for (let i = 0; i < d.length; i++){ let x = +d[d.length - 1 - i]; if (i % 2){ x *= 2; if (x > 9) x -= 9; } sum += x; } return sum % 10 === 0; }
+function cardBrand(d){
+  const n2 = +d.slice(0, 2), n4 = +d.slice(0, 4), n6 = +d.slice(0, 6);
+  if (/^4/.test(d)) return 'Visa'; if ((n2 >= 51 && n2 <= 55) || (n4 >= 2221 && n4 <= 2720)) return 'Mastercard'; if (n2 === 34 || n2 === 37) return 'American Express';
+  if (n4 >= 3528 && n4 <= 3589) return 'JCB'; if (n2 === 62) return 'UnionPay (은련)'; if (n2 === 36 || n2 === 38 || (n6 >= 300000 && n6 <= 305999)) return 'Diners Club';
+  if (n4 === 6011 || n2 === 65 || (n6 >= 644000 && n6 <= 649999)) return 'Discover'; if (/^9/.test(d)) return '국내 전용 카드 (9로 시작)'; return null;
+}
+function analyzeCard(s){
+  if (!/^\d{4}([ -]?)\d{4}\1\d{4}\1\d{1,7}$/.test(s) && !/^3[47]\d{2}([ -]?)\d{6}\1\d{5}$/.test(s)) return null;
+  const d = s.replace(/\D/g, ''); if (d.length < 13 || d.length > 19 || !luhn(d)) return null;
+  const brand = cardBrand(d); if (!brand) return null;
+  return { label: '카드 번호', title: '신용/체크카드 번호로 보여요', pill: '<span class="pill g">Luhn 검증 통과</span>',
+    html: notesHTML([['r', '카드 번호는 개인정보(PCI DSS 대상)예요. 로그·DB에 평문으로 남기지 말고 마스킹하세요. 테스트라면 4111 1111 1111 1111 같은 테스트 번호를 쓰세요.']]) +
+      kvTable([['브랜드', escH(brand)], ['BIN (앞 6자리)', cp(d.slice(0, 6)), '발급사 식별 번호'], ['자릿수', `${d.length}자리`], ['마스킹', cp(d.slice(0, 6) + '*'.repeat(d.length - 10) + d.slice(-4))]]) };
+}
+function analyzeBizNo(s){
+  const m = s.match(/^(\d{3})-(\d{2})-(\d{5})$/); if (!m) return null;
+  const d = (m[1] + m[2] + m[3]).split('').map(Number), w = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+  let sum = w.reduce((a, x, i) => a + x * d[i], 0); sum += Math.floor(d[8] * 5 / 10);
+  const ok = (10 - sum % 10) % 10 === d[9], mid = +m[2];
+  const type = mid >= 1 && mid <= 79 ? '개인 과세사업자' : mid >= 90 && mid <= 99 ? '개인 면세사업자' : mid === 80 || mid === 89 ? '비영리법인·단체 등' : [81, 82, 83, 84, 86, 87, 88, 85].includes(mid) ? '법인사업자' : '알 수 없음';
+  return { label: '사업자등록번호', title: '사업자등록번호', pill: ok ? '<span class="pill g">검증번호 일치</span>' : '<span class="pill r">검증번호 불일치</span>',
+    html: kvTable([['구분 (가운데 2자리)', escH(type)], ['검증', ok ? '형식상 올바른 번호예요' : '마지막 자리가 맞지 않아요. 오타일 가능성이 커요'], ['하이픈 없이', cp(m[1] + m[2] + m[3])]]) +
+      notesHTML([['i', '형식 검사만 해요. 실제 등록·휴폐업 여부는 국세청 홈택스에서 확인하세요.']]) };
+}
+function analyzeRRN(s){
+  const m = s.match(/^(\d{2})(\d{2})(\d{2})-?([1-8])(\d{6})$/); if (!m) return null;
+  const [, yy, mm, dd, g] = m; const gi = +g;
+  const century = { 1: 1900, 2: 1900, 3: 2000, 4: 2000, 5: 1900, 6: 1900, 7: 2000, 8: 2000 }[gi];
+  const Y = century + +yy, dt = new Date(Date.UTC(Y, +mm - 1, +dd));
+  if (dt.getUTCMonth() !== +mm - 1 || dt.getUTCDate() !== +dd) return null;
+  const d = (yy + mm + dd + g + m[5]).split('').map(Number), w = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
+  const chk = (11 - w.reduce((a, x, i) => a + x * d[i], 0) % 11) % 10, foreign = gi >= 5;
+  const ok = foreign ? (13 - w.reduce((a, x, i) => a + x * d[i], 0) % 11) % 10 === d[12] || chk === d[12] : chk === d[12];
+  return { label: foreign ? '외국인등록번호' : '주민등록번호', title: (foreign ? '외국인등록번호' : '주민등록번호') + '로 보여요', pill: ok ? '<span class="pill g">검증번호 일치</span>' : '<span class="pill y">검증번호 불일치</span>',
+    html: notesHTML([['r', '고유식별정보(개인정보보호법)예요. 로그·DB·화면에 평문으로 남기지 말고 암호화·마스킹하세요. 이 페이지는 외부로 아무것도 보내지 않아요.']]) +
+      kvTable([['생년월일', escH(`${Y}-${mm}-${dd}`)], ['성별', gi % 2 ? '남' : '여'], ['검증', ok ? '형식상 올바른 번호예요' : '마지막 자리가 맞지 않아요', '2020년 10월 이후 발급 번호는 검증번호 규칙이 없어서 불일치가 정상일 수 있어요'], ['마스킹', cp(`${yy}${mm}${dd}-${g}******`)]]) };
+}
+const CHMOD_STR = n => [...String(n).padStart(3, '0').slice(-3)].map(x => { x = +x; return (x & 4 ? 'r' : '-') + (x & 2 ? 'w' : '-') + (x & 1 ? 'x' : '-'); }).join('');
+function chmodRows(oct){
+  const o = oct.padStart(4, '0'), sp = +o[0], perm = o.slice(1);
+  let str = CHMOD_STR(perm).split('');
+  if (sp & 4) str[2] = str[2] === 'x' ? 's' : 'S'; if (sp & 2) str[5] = str[5] === 'x' ? 's' : 'S'; if (sp & 1) str[8] = str[8] === 'x' ? 't' : 'T';
+  const who = ['소유자', '그룹', '기타'].map((w, i) => { const x = +perm[i]; return `${w}: ${[x & 4 && '읽기', x & 2 && '쓰기', x & 1 && '실행'].filter(Boolean).join('·') || '없음'}`; }).join(' / ');
+  return [['기호', cp(str.join(''))], ['8진수', cp(oct)], ['의미', escH(who) + (sp ? ` <span class="desc">${[sp & 4 && 'setuid', sp & 2 && 'setgid', sp & 1 && 'sticky'].filter(Boolean).join(' · ')}</span>` : '')], ['명령', cp(`chmod ${oct} 파일`)]];
+}
+function analyzeChmodSym(s){
+  const m = s.match(/^[-dlcbps]?([r-][w-][xsS-])([r-][w-][xsS-])([r-][w-][xtT-])[.+@]?$/); if (!m) return null;
+  const tri = t => (t[0] === 'r' ? 4 : 0) + (t[1] === 'w' ? 2 : 0) + (/[xst]/.test(t[2]) ? 1 : 0);
+  const sp = (/[sS]/.test(m[1][2]) ? 4 : 0) + (/[sS]/.test(m[2][2]) ? 2 : 0) + (/[tT]/.test(m[3][2]) ? 1 : 0);
+  const oct = (sp ? String(sp) : '') + tri(m[1]) + tri(m[2]) + tri(m[3]);
+  return { label: '권한', title: '유닉스 파일 권한', meta: oct, copy: oct, html: kvTable(chmodRows(oct)) };
+}
+const koUnit = n => { if (n < 10000n) return null; const units = ['', '만', '억', '조', '경', '해']; const out = []; let i = 0; let x = n;
+  while (x > 0n && i < units.length){ const part = x % 10000n; if (part) out.unshift(part.toLocaleString('ko-KR') + units[i]); x /= 10000n; i++; } return x > 0n ? null : out.join(' '); };
+function analyzeNumber(s){
+  let m, n, how = '10진수';
+  if ((m = s.match(/^0x([0-9a-f_]{1,32})$/i))){ n = BigInt('0x' + m[1].replace(/_/g, '')); how = '16진수'; }
+  else if ((m = s.match(/^0b([01_]{1,128})$/i))){ n = BigInt('0b' + m[1].replace(/_/g, '')); how = '2진수'; }
+  else if ((m = s.match(/^0o([0-7_]{1,43})$/i))){ n = BigInt('0o' + m[1].replace(/_/g, '')); how = '8진수'; }
+  else if (/^\d{1,3}(,\d{3})+$/.test(s) || /^\d{1,30}$/.test(s)){ n = BigInt(s.replace(/,/g, '')); }
+  else return null;
+  const rows = [], num = Number(n), dec = n.toString();
+  let title = how === '10진수' ? '숫자' : `${how} 숫자`, pill = '';
+  if (how === '10진수' && /^\d{3}$/.test(s) && HTTP_STATUS[num]){ rows.push(['HTTP 상태', `<b>${num}</b> ${escH(HTTP_STATUS[num])}`]); pill = `<span class="pill ${num < 300 ? 'g' : num < 400 ? 'b' : num < 500 ? 'y' : 'r'}">HTTP ${num}</span>`; }
+  if (how === '10진수' && /^[0-7]{3,4}$/.test(s) && (s.length === 3 || +s[0] <= 7)){ const r = chmodRows(s); rows.push(['chmod라면', `${r[0][1]} <span class="desc">${r[2][1]}</span>`]); }
+  rows.push(['10진수', cp(dec) + (n >= 1000n ? ` <span class="desc">${escH(n.toLocaleString('ko-KR'))}</span>` : '')]);
+  const ku = koUnit(n); if (ku) rows.push(['한국어로', escH(ku)]);
+  rows.push(['16진수', cp('0x' + n.toString(16).toUpperCase())], ['8진수', cp('0o' + n.toString(8))], ['2진수', cp(n.toString(2).replace(/\B(?=(\d{4})+$)/g, '_'))]);
+  if (n >= 1024n && n < 2n ** 64n){ const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB']; let x = num, i = 0; while (x >= 1024 && i < u.length - 1){ x /= 1024; i++; } rows.push(['바이트라면', `${x.toFixed(x < 10 ? 2 : 1)} ${u[i]} <span class="desc">1024 기준</span>`]); }
+  if (how === '10진수' && num >= 20000 && num <= 80000 && /^\d+$/.test(s)){ const ms = (num - 25569) * 864e5; rows.push(['엑셀 날짜라면', `${escH(fmtKST(ms - KST, true).slice(0, 10))} <span class="desc">엑셀 일련번호 (1900 기준)</span>`]); }
+  if (how === '10진수' && /^\d{17,19}$/.test(s)){
+    const ts = Number(n >> 22n);
+    [['Twitter/X Snowflake', 1288834974657], ['Discord Snowflake', 1420070400000]].forEach(([nm, ep]) => { const ms = ts + ep, y = new Date(ms).getUTCFullYear(); if (y >= 2010 && y <= 2100) rows.push([nm + '라면', `${escH(fmtKST(ms))} <span class="desc">${escH(rel(ms))}</span>`]); });
+    if (n > 9007199254740991n) rows.push(['주의', '<span class="pill r" style="margin-left:0">JS 안전 범위 초과</span> <span class="desc">JavaScript Number로 바꾸면 끝자리가 바뀌어요 → 문자열로 다루세요</span>']);
+  }
+  return { label: how === '10진수' ? '숫자' : how, title, pill, copy: dec, open: ['base', dec], html: kvTable(rows) };
+}
+function analyzeCompactDate(s){
+  const m = s.match(/^(\d{4})(\d{2})(\d{2})(?:[ T]?(\d{2})(\d{2})(\d{2})?(\d{3})?)?$/); if (!m) return null;
+  const [, Y, M, D, h, mi, sec, ms] = m; if (h && !mi) return null;
+  if (+Y < 1900 || +Y > 2100 || +M < 1 || +M > 12 || +D < 1 || +D > 31) return null;
+  const t = Date.UTC(+Y, +M - 1, +D, +(h || 0), +(mi || 0), +(sec || 0), +(ms || 0)); const d = new Date(t);
+  if (d.getUTCDate() !== +D || +(h || 0) > 23 || +(mi || 0) > 59 || +(sec || 0) > 59) return null;
+  const pat = 'yyyyMMdd' + (h ? 'HHmm' : '') + (sec ? 'ss' : '') + (ms ? 'SSS' : '');
+  return { label: '날짜', title: `날짜 (${pat})`, meta: '한국 시간(KST)으로 가정', copy: String(Math.floor((t - KST) / 1000)), open: ['date', `${Y}-${M}-${D}${h ? ` ${h}:${mi}:${sec || '00'}` : ''}`], html: timeTable(t - KST) };
+}
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+const TZ_OFF = { KST: 9, JST: 9, CST: 8, UTC: 0, GMT: 0, Z: 0, PST: -8, PDT: -7, EST: -5, EDT: -4, CET: 1, CEST: 2, BST: 1, IST: 5.5, SGT: 8, HKT: 8 };
+function analyzeDateMore(s){
+  let m, ms, how, tzl;
+  if ((m = s.match(/^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*\([월화수목금토일]\))?(?:\s*(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:\s*(\d{1,2})\s*초)?)?$/))){
+    let h = +(m[5] || 0); if (m[4] === '오후' && h < 12) h += 12; if (m[4] === '오전' && h === 12) h = 0;
+    ms = Date.UTC(+m[1], +m[2] - 1, +m[3], h, +(m[6] || 0), +(m[7] || 0)) - KST; how = '한국어 날짜'; tzl = 'KST로 가정';
+  } else if ((m = s.match(/^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(\d{1,2})[\s-]([a-z]{3})[a-z]*[\s-](\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(gmt|utc|z|[A-Z]{3,4}|[+-]\d{4})?$/i)) && MON[m[2].toLowerCase()] != null){
+    const Y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; ms = Date.UTC(Y, MON[m[2].toLowerCase()], +m[1], +m[4], +m[5], +(m[6] || 0));
+    const z = (m[7] || 'GMT').toUpperCase(); const off = /^[+-]\d{4}$/.test(z) ? (z[0] === '-' ? -1 : 1) * (+z.slice(1, 3) + +z.slice(3) / 60) : TZ_OFF[z]; if (off == null) return null;
+    ms -= off * 3600e3; how = 'RFC 1123 / HTTP 날짜 (Expires·Last-Modified 형식)'; tzl = z;
+  } else if ((m = s.match(/^(?:mon|tue|wed|thu|fri|sat|sun)\s+([a-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+([A-Z]{2,5})\s+(\d{4})$/i)) && MON[m[1].toLowerCase()] != null){
+    const off = TZ_OFF[m[6].toUpperCase()]; if (off == null) return null;
+    ms = Date.UTC(+m[7], MON[m[1].toLowerCase()], +m[2], +m[3], +m[4], +m[5]) - off * 3600e3; how = 'Java Date.toString() 형식'; tzl = m[6];
+  } else if ((m = s.match(/^([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i)) && MON[m[1].toLowerCase()] != null){
+    let h = +(m[4] || 0); if (/pm/i.test(m[7] || '') && h < 12) h += 12; if (/am/i.test(m[7] || '') && h === 12) h = 0;
+    ms = Date.UTC(+m[3], MON[m[1].toLowerCase()], +m[2], h, +(m[5] || 0), +(m[6] || 0)) - KST; how = '영문 날짜'; tzl = 'KST로 가정';
+  } else return null;
+  if (isNaN(ms)) return null;
+  return { label: '날짜', title: how, meta: tzl, copy: String(Math.floor(ms / 1000)), open: ['date', String(Math.floor(ms))], html: timeTable(ms) };
+}
+function analyzeDurationUnits(s){
+  if (!/^-?\d+(\.\d+)?\s*[a-zµμ가-힣]+(\s*\d+(\.\d+)?\s*[a-zµμ가-힣]+)*$/i.test(s)) return null;
+  const d = parseDuration(s); if (!d || !d.ms) return null;
+  const p = durParts(d.ms); const human = [p.d && p.d + '일', p.h && p.h + '시간', p.m && p.m + '분', p.s && p.s + '초', p.ms && p.ms + 'ms'].filter(Boolean).join(' ') || '0초';
+  return { label: 'Duration', title: '기간', copy: String(d.ms), open: ['duration', s], html: `<div class="big-out" style="font-size:18px;font-family:var(--sans)">${escH(human)}</div>` + kvTable([['ISO 8601', cp(durISO(d.ms))], ['초', cp(String(d.ms / 1000))], ['밀리초', cp(String(d.ms))]]) };
+}
+function analyzeUA(s){
+  if (!/^Mozilla\/5\.0 \(|^(curl|Wget|PostmanRuntime|okhttp|python-requests|python-urllib3|axios|node-fetch|Go-http-client|Apache-HttpClient|Java|Dalvik|insomnia|HTTPie|aiohttp|Ruby|got|undici)\/[\d.]+/i.test(s)) return null;
+  const rows = [], g = re => (s.match(re) || [])[1];
+  let br = null, os = null, dev = /Mobile|iPhone|Android.+Mobile/.test(s) ? '모바일' : /iPad|Tablet|Android(?!.*Mobile)/.test(s) ? '태블릿' : '데스크톱';
+  if (/^(curl|Wget|PostmanRuntime|okhttp|python-requests|python-urllib3|axios|node-fetch|Go-http-client|Apache-HttpClient|Java|insomnia|HTTPie|aiohttp|Ruby|got|undici)\//i.test(s)){ br = s.split(' ')[0].replace('/', ' '); dev = 'HTTP 클라이언트·스크립트'; }
+  else if (/KAKAOTALK/i.test(s)) br = '카카오톡 인앱 브라우저 ' + (g(/KAKAOTALK\s([\d.]+)/i) || '');
+  else if (/NAVER\(inapp/i.test(s)) br = '네이버 앱 인앱 브라우저';
+  else if (/SamsungBrowser\/([\d.]+)/.test(s)) br = '삼성 인터넷 ' + g(/SamsungBrowser\/([\d.]+)/);
+  else if (/Whale\/([\d.]+)/.test(s)) br = '네이버 웨일 ' + g(/Whale\/([\d.]+)/);
+  else if (/Edg(?:e|A|iOS)?\/([\d.]+)/.test(s)) br = 'Microsoft Edge ' + g(/Edg(?:e|A|iOS)?\/([\d.]+)/);
+  else if (/OPR\/([\d.]+)/.test(s)) br = 'Opera ' + g(/OPR\/([\d.]+)/);
+  else if (/(?:Chrome|CriOS)\/([\d.]+)/.test(s)) br = 'Chrome ' + g(/(?:Chrome|CriOS)\/([\d.]+)/);
+  else if (/(?:Firefox|FxiOS)\/([\d.]+)/.test(s)) br = 'Firefox ' + g(/(?:Firefox|FxiOS)\/([\d.]+)/);
+  else if (/Version\/([\d.]+).*Safari/.test(s)) br = 'Safari ' + g(/Version\/([\d.]+)/);
+  if (/Windows NT 10\.0/.test(s)) os = 'Windows 10/11'; else if (/Windows NT ([\d.]+)/.test(s)) os = 'Windows NT ' + g(/Windows NT ([\d.]+)/);
+  else if (/(?:iPhone|iPad|iPod).*OS ([\d_]+)/.test(s)) os = (/iPad/.test(s) ? 'iPadOS ' : 'iOS ') + g(/OS ([\d_]+)/).replace(/_/g, '.');
+  else if (/Mac OS X ([\d_.]+)/.test(s)) os = 'macOS ' + g(/Mac OS X ([\d_.]+)/).replace(/_/g, '.');
+  else if (/Android ([\d.]+)/.test(s)) os = 'Android ' + g(/Android ([\d.]+)/);
+  else if (/CrOS/.test(s)) os = 'ChromeOS'; else if (/Linux/.test(s)) os = 'Linux';
+  const bot = /bot|crawler|spider|slurp|Yeti|Daum|facebookexternalhit|Bingbot|Googlebot|HeadlessChrome|Lighthouse/i.test(s);
+  rows.push(['브라우저', escH(br || '알 수 없음')], ['운영체제', escH(os || '알 수 없음')], ['기기', escH(dev)]);
+  if (bot) rows.push(['봇', `<span class="pill y" style="margin-left:0">크롤러·자동화 도구</span> ${escH(g(/((?:\w+)?(?:bot|crawler|spider|Yeti|HeadlessChrome)[\w-]*)/i) || '')}`]);
+  const model = g(/Android [\d.]+; (?:[a-z]{2}-[a-z]{2}; )?([^;)]+?)(?: Build|\))/i); if (model && !/^K$|wv/.test(model)) rows.push(['모델', escH(model)]);
+  return { label: 'User-Agent', title: 'User-Agent 문자열', meta: [br, os].filter(Boolean).join(' · '), copy: s, html: kvTable(rows) };
+}
+function analyzeCodepoints(s){
+  if (!/^(?:U\+[0-9A-F]{4,6}[\s,]*)+$/i.test(s)) return null;
+  const t = (s.match(/U\+([0-9A-F]{4,6})/gi) || []).map(x => { const c = parseInt(x.slice(2), 16); return c <= 0x10FFFF ? String.fromCodePoint(c) : ''; }).join('');
+  return t ? textStep('U+ 코드포인트', '유니코드 코드포인트 → 글자', t, null, ['inspect', t]) : null;
+}
+function analyzeBinText(s){
+  if (!/^([01]{8}[\s,]*){2,}$/.test(s)) return null;
+  const p = parseBytes(s, 'bin'); const t = p && utf8(p.bytes);
+  return t && printable(t) ? textStep('2진수', '2진수(8비트) → 텍스트', t, fmtB(p.bytes.length), ['baseenc', s]) : null;
+}
+function analyzeMorse(s){
+  if (!/^[.\-·−_\s\/|]+$/.test(s) || !/[.·]/.test(s) || !/[-−_]/.test(s) || s.replace(/\s/g, '').length < 5) return null;
+  const t = BASES.morse.d(s.replace(/·/g, '.').replace(/[−_]/g, '-').replace(/\|/g, '/'));
+  return /^[^?]+$/.test(t.replace(/\s/g, '')) ? textStep('모스 부호', '모스 부호 해독', t, null, ['baseenc', s]) : null;
+}
+
+/* ---------- 한/영 전환 실수 (두벌식) ---------- */
+const KO_KEYS = { q: 'ㅂ', w: 'ㅈ', e: 'ㄷ', r: 'ㄱ', t: 'ㅅ', y: 'ㅛ', u: 'ㅕ', i: 'ㅑ', o: 'ㅐ', p: 'ㅔ', a: 'ㅁ', s: 'ㄴ', d: 'ㅇ', f: 'ㄹ', g: 'ㅎ', h: 'ㅗ', j: 'ㅓ', k: 'ㅏ', l: 'ㅣ', z: 'ㅋ', x: 'ㅌ', c: 'ㅊ', v: 'ㅍ', b: 'ㅠ', n: 'ㅜ', m: 'ㅡ', Q: 'ㅃ', W: 'ㅉ', E: 'ㄸ', R: 'ㄲ', T: 'ㅆ', O: 'ㅒ', P: 'ㅖ' };
+const H_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', H_JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', H_JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
+const H_VV = { 'ㅗㅏ': 'ㅘ', 'ㅗㅐ': 'ㅙ', 'ㅗㅣ': 'ㅚ', 'ㅜㅓ': 'ㅝ', 'ㅜㅔ': 'ㅞ', 'ㅜㅣ': 'ㅟ', 'ㅡㅣ': 'ㅢ' };
+const H_CC = { 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
+const H_CC_REV = Object.fromEntries(Object.entries(H_CC).map(([k, v]) => [v, k]));
+const H_VV_REV = Object.fromEntries(Object.entries(H_VV).map(([k, v]) => [v, k]));
+function engToKo(src){
+  let out = '', cho = '', jung = '', jong = '', loose = 0, syl = 0;
+  const flush = () => { if (cho && jung){ out += String.fromCharCode(0xAC00 + (H_CHO.indexOf(cho) * 21 + H_JUNG.indexOf(jung)) * 28 + Math.max(0, H_JONG.indexOf(jong))); syl++; } else { if (cho || jung) loose++; out += cho + jung; } cho = jung = jong = ''; };
+  for (const ch of src){
+    const j = KO_KEYS[ch] || KO_KEYS[ch.toLowerCase()];
+    if (!j){ flush(); out += ch; continue; }
+    if (H_JUNG.includes(j)){
+      if (jong){ const sp = H_CC_REV[jong]; let nc; if (sp){ jong = sp[0]; nc = sp[1]; } else { nc = jong; jong = ''; } flush(); cho = nc; jung = j; }
+      else if (jung){ if (cho && H_VV[jung + j]) jung = H_VV[jung + j]; else { flush(); jung = j; } }
+      else jung = j;
+    } else {
+      if (!jung){ if (cho) flush(); cho = j; }
+      else if (!cho){ flush(); cho = j; }
+      else if (!jong){ if (H_JONG.includes(j) && j !== ' ') jong = j; else { flush(); cho = j; } }
+      else if (H_CC[jong + j]) jong = H_CC[jong + j];
+      else { flush(); cho = j; }
+    }
+  }
+  flush();
+  return { text: out, loose, syl };
+}
+const KEY_OF = Object.fromEntries(Object.entries(KO_KEYS).filter(([k]) => k === k.toLowerCase() || 'QWERTOP'.includes(k)).map(([k, v]) => [v, k]));
+function koToEng(src){
+  let out = '';
+  for (const ch of src){
+    const c = ch.charCodeAt(0);
+    if (c >= 0xAC00 && c <= 0xD7A3){ const x = c - 0xAC00, cj = H_CHO[Math.floor(x / 588)], ju = H_JUNG[Math.floor(x % 588 / 28)], jo = H_JONG[x % 28];
+      out += KEY_OF[cj] + (H_VV_REV[ju] ? [...H_VV_REV[ju]].map(v => KEY_OF[v]).join('') : KEY_OF[ju]) + (jo === ' ' ? '' : H_CC_REV[jo] ? [...H_CC_REV[jo]].map(v => KEY_OF[v]).join('') : KEY_OF[jo]); }
+    else if (KEY_OF[ch]) out += KEY_OF[ch];
+    else if (H_CC_REV[ch]) out += [...H_CC_REV[ch]].map(v => KEY_OF[v]).join('');
+    else if (H_VV_REV[ch]) out += [...H_VV_REV[ch]].map(v => KEY_OF[v]).join('');
+    else out += ch;
+  }
+  return out;
+}
+function analyzeKeyboard(s){
+  if (s.length > 200) return null;
+  if (/^[A-Za-z][A-Za-z\s.,!?~^]*$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 4 && !/[A-Z]{2,}/.test(s.replace(/[QWERTOP]/g, ''))){
+    const r = engToKo(s);
+    const letters = (s.match(/[A-Za-z]/g) || []).length;
+    if (!r.loose && r.syl >= 2 && letters >= 5 && (r.syl >= 3 || letters >= 6)) return { label: '한/영 전환', title: '영문 자판으로 친 한글 → 한글', copy: r.text, html: notesHTML([['i', '한/영 전환을 깜빡하고 친 글자로 보여요 (두벌식 기준).']]) + `<div class="big-out" style="font-size:20px;font-family:var(--sans)">${escH(r.text)}</div>` };
+  }
+  const hangul = (s.match(/[가-힣ㄱ-ㅣ]/g) || []).length, loose = (s.replace(/[ㅋㅎㅠㅜㅡ]/g, '').match(/[ㄱ-ㅣ]/g) || []).length;
+  if (hangul >= 3 && loose / hangul >= 0.3 && !/\s{2,}/.test(s)){
+    const t = koToEng(s);
+    if (/^[A-Za-z\s.,!?'-]+$/.test(t)) return { label: '한/영 전환', title: '한글 자판으로 친 영문 → 영문', copy: t, html: notesHTML([['i', '한/영 전환을 깜빡하고 친 글자로 보여요 (두벌식 기준).']]) + `<div class="big-out" style="font-size:20px">${escH(t)}</div>` };
+  }
+  return null;
+}
+
 async function detect(s){
   let r, m;
+  const multi = /\n/.test(s);
+  // 정리 단계: 보이지 않는 문자 · 자소 분리 → 정리한 뒤 다시 감지
+  if ((r = analyzeInvisible(s)) || (r = analyzeNFD(s))) return r;
+  // 여러 줄 텍스트: 스택 트레이스 · HTTP 메시지
+  if (multi && ((r = analyzeJavaStack(s)) || (r = analyzePyStack(s)) || (r = analyzeJsStack(s)) || (r = analyzeHttpMsg(s)))) return r;
+  if ((r = analyzeCurl(s))) return r;
   if ((m = s.match(/^(?:authorization:\s*)?bearer\s+(\S+)$/i))) return { label: 'Bearer', title: 'Authorization 헤더에서 토큰만 추출', copy: m[1], html: `<pre class="code">${escH(m[1])}</pre>`, next: m[1] };
+  if ((r = analyzeBasicAuth(s))) return r;
   if ((r = jwtAnalyze(s))) return { ...r, open: ['jwt', s] };
   if (/^-----BEGIN CERTIFICATE-----/.test(s)) return { label: '인증서', title: 'PEM 인증서', html: '<div class="note i">X.509 인증서예요.</div>', open: ['cert', s] };
+  if ((r = analyzePEM(s)) || (r = await analyzeSSHKey(s)) || (r = analyzeSecret(s)) || (r = analyzePwHash(s))) return r;
+  if ((r = analyzeToString(s))) return r;
+  if (multi && (r = analyzeNDJSON(s))) return r;
   if (/^[\[{"]/.test(s) && (r = analyzeJSON(s))) return r;
-  if ((r = analyzeEpoch(s))) return r;
-  if ((r = analyzeDate(s))) return r;
+  if ((r = analyzeEpoch(s)) || (r = analyzeDate(s)) || (r = analyzeCompactDate(s)) || (r = analyzeDateMore(s))) return r;
   if (/^-?P(\d|T\d)/i.test(s)){ const d = parseDuration(s); if (d){ const p = durParts(d.ms); const human = [p.d && p.d + '일', p.h && p.h + '시간', p.m && p.m + '분', p.s && p.s + '초', p.ms && p.ms + 'ms'].filter(Boolean).join(' ') || '0초';
     return { label: 'Duration', title: 'ISO 8601 기간', copy: human, open: ['duration', s], html: `<div class="big-out" style="font-size:18px;font-family:var(--sans)">${escH(human)}</div>` + kvTable([['초', cp(String(d.ms / 1000))], ['밀리초', cp(String(d.ms))]]) }; } }
+  if ((r = analyzeDurationUnits(s))) return r;
   if (/=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=/.test(s)){ const d = mimeDec(s); if (d !== s) return textStep('MIME 헤더', 'MIME 인코딩 메일 헤더 해제', d, null, ['baseenc', s]); }
   if (/(^|[.\/@\s])xn--[a-z0-9-]+/i.test(s)){ const d = punyDecode(s); if (d !== s) return textStep('Punycode', 'Punycode → 한글 도메인', d, null, ['baseenc', s]); }
   if (UUID_RE.test(s)) return analyzeUUID(s);
   if (/^[0-9A-HJKMNP-TV-Z]{26}$/i.test(s) && ulidTime(s) && ulidTime(s) < 4102444800000) { const ms = ulidTime(s); return { label: 'ULID', title: 'ULID', copy: s, html: kvTable([['생성 시각', `${cp(fmtKST(ms))} <span class="desc">${rel(ms)}</span>`]]) }; }
+  if ((r = analyzeObjectId(s)) || (r = await analyzeDataURI(s)) || (r = analyzeConnStr(s))) return r;
   if (/^https?:\/\/\S+$/i.test(s) && (r = analyzeURL(s))) return r;
+  if ((r = analyzeUA(s))) return r;
   if (/^(select|insert|update|delete|with|create|alter|merge)\b/i.test(s)) return analyzeSQL(s);
   if (/^<[\s\S]*>$/.test(s)) return analyzeXML(s);
+  if (multi && ((r = analyzeHeaders(s)) || (r = analyzeProps(s)) || (r = analyzeYAML(s)) || (r = analyzeTable(s)))) return r;
   if ((r = analyzeCron(s))) return r;
+  if ((r = analyzeMAC(s)) || (r = analyzeIP(s))) return r;
   if (/^[A-Z2-7]{8,}={0,6}$/.test(s) && s.length % 8 === 0){ try { const b = b32dec(s); const t = utf8(b); if (t && printable(t)) return textStep('Base32', 'Base32 디코딩', t, fmtB(b.length), ['baseenc', s]); } catch(e){} }
+  if ((r = analyzeCookie(s))) return r;
   if (/^[^\s=&?]+=[^\s&]*(&[^\s=&]+=[^\s&]*)*$/.test(s) && !/^[A-Za-z0-9+/_-]+={1,2}$/.test(s) && (r = analyzeQuery(s))) return r;
   if (/%[0-9A-Fa-f]{2}/.test(s)){ const d = decodeSafe(s); if (d !== s) return textStep('URL 디코딩', 'URL(퍼센트) 인코딩 해제', d, null, ['url', s]); }
   if (/\\u[0-9a-fA-F]{4}|\\u\{[0-9a-fA-F]+\}|\\x[0-9a-fA-F]{2}/.test(s)){ const d = decodeUnicodeEsc(s); if (d !== s) return textStep('\\u 해제', '유니코드 이스케이프 → 글자', d); }
+  if ((r = analyzeCEscapes(s))) return r;
   if (/&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/i.test(s)){ const d = decodeEntities(s); if (d !== s) return textStep('HTML 엔티티', 'HTML 엔티티 해제', d, null, ['html', s]); }
   if (/^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) && s.startsWith('#') || /^(rgb|hsl)a?\(/i.test(s)) return { label: '색상', title: '색상 코드', html: `<div class="swatch" style="background:${escH(s)}"></div>`, open: ['color', s] };
-  if (/[\u00c0-\u00ff][\u0080-\u00bf\u0152-\u02dc\u2013-\u203a\u20ac\u2122]/.test(s) && !/[가-힣]/.test(s)){
+  if (/[À-ÿ][\u0080-¿Œ-˜–-›€™]/.test(s) && !/[가-힣]/.test(s)){
     const c = mojibakeCandidates(s); if (c.length && c[0].score > textScore(s) + 3 && /[가-힣]/.test(c[0].text)) return textStep('깨진 글자 복구', '깨진 한글 복구 — ' + c[0].how, c[0].text, null, ['charset', s]); }
+  if ((r = analyzeCodepoints(s)) || (r = analyzeBinText(s)) || (r = analyzeMorse(s)) || (r = analyzeChmodSym(s))) return r;
+  if ((r = analyzeCard(s)) || (r = analyzeRRN(s)) || (r = analyzeBizNo(s))) return r;
+  if (/^0x[0-9a-f]{8,}$/i.test(s) && (r = await analyzeHex(s)) && r.label === 'Hex') return r;
+  if ((r = analyzeNumber(s))) return r;
+  if ((r = analyzeKeyboard(s))) return r;
   if ((r = await analyzeHex(s))) return r;
   if ((r = await analyzeB64(s))) return r;
   return null;
@@ -2282,7 +3086,7 @@ async function smartAnalyze(input){
     const r = await detect(cur);
     if (!r){
       if (d === 0) steps.push({ label: '?', title: '형식을 알아보지 못했어요', pill: '<span class="pill y">일반 텍스트</span>', copy: cur, open: ['textutil', cur],
-        html: notesHTML([['i', 'JWT·JSON·Base64·URL·epoch·UUID·SQL·XML·Cron 어디에도 해당하지 않아요. 왼쪽 메뉴에서 도구를 골라 직접 변환해 보세요.']]) +
+        html: notesHTML([['i', '아는 형식(JWT·JSON·Base64·URL·epoch·UUID·SQL·XML·Cron·스택 트레이스·curl·YAML·CSV·IP 등) 어디에도 해당하지 않아요. 왼쪽 메뉴에서 도구를 골라 직접 변환해 보세요.']]) +
           kvTable([['글자 수', fmtN([...cur].length)], ['UTF-8 바이트', fmtN(enc.encode(cur).length)], ['줄 수', fmtN(cur.split('\n').length)]]) });
       break;
     }
@@ -2306,15 +3110,21 @@ const SMART_SAMPLES = {
   '중첩 인코딩': 'eyJldmVudCI6IkxPR0lOIiwidXNlcklkIjoxMDI5Mzg0NzU2LCJ0cyI6MTc2NDY0MTIzNDU2NywibXNnIjoi66Gc6re47J24IOyEseqztSEifQ%3D%3D',
   'Python dict': "{'user_id': 42, 'active': True, 'tags': ['batch', 'retry'], 'meta': None, 'note': \"it's ok\",}",
   Cron: '0 0/30 9-18 ? * MON-FRI',
-  SQL: "select u.id, u.name, count(o.id) as cnt from users u left join orders o on o.user_id = u.id where u.created_at between #{from} and #{to} group by u.id, u.name order by cnt desc limit 20"
+  SQL: "select u.id, u.name, count(o.id) as cnt from users u left join orders o on o.user_id = u.id where u.created_at between #{from} and #{to} group by u.id, u.name order by cnt desc limit 20",
+  '스택 트레이스': 'org.springframework.dao.DataIntegrityViolationException: could not execute statement; constraint [uk_order_no]\n\tat org.springframework.orm.jpa.vendor.HibernateJpaDialect.convertHibernateAccessException(HibernateJpaDialect.java:290)\n\tat org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:186)\n\tat com.example.order.OrderService.place(OrderService.java:57)\n\tat com.example.order.OrderController.create(OrderController.java:31)\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)\nCaused by: java.sql.SQLIntegrityConstraintViolationException: Duplicate entry \'20261207-0001\' for key \'uk_order_no\'\n\tat com.mysql.cj.jdbc.exceptions.SQLError.createSQLException(SQLError.java:118)\n\tat com.zaxxer.hikari.pool.HikariProxyPreparedStatement.executeUpdate(HikariProxyPreparedStatement.java)\n\tat com.example.order.OrderRepository.save(OrderRepository.java:22)\n\t... 48 more',
+  curl: "curl 'https://api.example.com/v1/orders' -X POST -H 'Content-Type: application/json' -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDI5Mzg0NzU2IiwiZXhwIjoxNzk4NzYxNjAwfQ.c2lnbmF0dXJl' --data-raw '{\"item_id\":1001,\"qty\":2,\"memo\":\"문 앞에 놔주세요\"}'",
+  toString: 'OrderDto(orderId=9007199254740993, status=PAID, buyer=Member(id=42, name=김개발, email=dev@example.com), items=[Item(sku=A-1, qty=2), Item(sku=B-7, qty=1)], couponCode=null)',
+  'CIDR': '10.20.128.0/18',
+  'MySQL 결과': '+----+-----------+---------------------+\n| id | name      | created_at          |\n+----+-----------+---------------------+\n|  1 | 김개발    | 2026-12-01 09:12:33 |\n|  2 | 이운영    | NULL                |\n+----+-----------+---------------------+',
+  '한/영 실수': 'dkssudgktpdy qksrkqtmqslek'
 };
-tool({ id: 'smart', cat: 'home', name: '스마트 감지', icon: '✨', keys: 'auto detect home 자동 감지 홈', desc: '무엇이든 붙여넣으면 형식을 알아내고, 여러 겹으로 감싸져 있어도 끝까지 풀어요.', fill: true,
+tool({ id: 'smart', cat: 'home', name: '스마트 감지', icon: '✨', keys: 'auto detect home 자동 감지 홈', desc: '무엇이든 붙여넣으면 형식을 알아내고, 여러 겹으로 감싸져 있어도 끝까지 풀어요. 스택 트레이스·curl·toString()·YAML·표·IP·쿠키·비밀 키까지 알아봐요.', fill: true,
   build(){
     const el = h(`<div style="display:contents">
       <div class="opts"><span class="opt">예시</span>${Object.keys(SMART_SAMPLES).map(k => `<button class="abtn" data-smp="${escH(k)}">${escH(k)}</button>`).join('')}</div>
       <div class="io">
         <div class="panel"><div class="ph"><span class="lbl">입력</span><span class="meta in-meta"></span><div class="pa"><button class="abtn" data-a="paste">붙여넣기</button><button class="abtn" data-a="clear">지우기</button></div></div>
-          <textarea class="ta in" spellcheck="false" placeholder="JWT, JSON, Base64, URL 인코딩, epoch, UUID, SQL, XML, Cron, \\uXXXX …&#10;무엇이든 붙여넣으세요."></textarea></div>
+          <textarea class="ta in" spellcheck="false" placeholder="JWT, JSON, Base64, URL, epoch, UUID, SQL, XML, Cron, 스택 트레이스, curl, toString(), YAML, CSV, IP/CIDR, 쿠키, 연결 문자열 …&#10;무엇이든 붙여넣으세요."></textarea></div>
         <div class="panel"><div class="ph"><span class="lbl">결과</span><div class="chain"></div></div><div class="out" style="display:flex;flex-direction:column;gap:10px"></div></div>
       </div></div>`);
     const ta = $('.in', el), out = $('.out', el), chain = $('.chain', el), meta = $('.in-meta', el);
@@ -2843,7 +3653,7 @@ function jsonModel(value, rootName){
     if (Array.isArray(v)){ let el = null; v.forEach(x => { el = merge(el, type(x, singular(hint), path + '[]')); }); return { k: 'arr', el: el || { k: 'any' } }; }
     if (typeof v === 'object'){
       let c = byPath.get(path);
-      if (!c){ let nm = pascal(hint), n = 2; while (names.has(nm)) nm = pascal(hint) + n++; names.add(nm); c = { name: nm, fields: new Map(), seen: 0 }; byPath.set(path, c); classes.push(c); }
+      if (!c){ const base = /^\d/.test(pascal(hint)) ? 'Item' + pascal(hint) : pascal(hint); let nm = base, n = 2; while (names.has(nm)) nm = base + n++; names.add(nm); c = { name: nm, fields: new Map(), seen: 0 }; byPath.set(path, c); classes.push(c); }
       c.seen++;
       for (const [k, x] of Object.entries(v)){ const t = type(x, k, path + '.' + k); const f = c.fields.get(k); c.fields.set(k, { key: k, t: merge(f && f.t, t), cnt: (f ? f.cnt : 0) + 1 }); }
       return { k: 'obj', cls: c.name };
@@ -2856,44 +3666,135 @@ function jsonModel(value, rootName){
   classes.forEach(c => c.fields.forEach(f => { if (f.cnt < c.seen) f.opt = true; }));
   return { classes, rootT };
 }
+/* 언어별 예약어: JSON 키가 예약어와 겹치면 식별자를 바꿔요 (class → class_, `class`, r#type …) */
+const KW = Object.fromEntries(Object.entries({
+  java: 'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null var yield record',
+  kotlin: 'as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while',
+  py: 'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield',
+  cpp: 'alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq',
+  rust: 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while abstract become box do final macro override priv typeof unsized virtual yield try gen'
+}).map(([k, v]) => [k, new Set(v.split(' '))]));
+const kwSafe = (n, lang) => !KW[lang] || !KW[lang].has(n) ? n
+  : lang === 'kotlin' ? '`' + n + '`' : lang === 'rust' ? (['self', 'Self', 'super', 'crate'].includes(n) ? n + '_' : 'r#' + n) : n + '_';
+// 클래스 안 필드 이름: 표기법 변환 → 숫자로 시작하면 _ → 예약어 회피 → 같은 이름이 생기면 2, 3 … 붙이기
+function idents(c, conv, lang){
+  const used = new Set(), out = new Map();
+  for (const f of c.fields.values()){
+    let n = conv(f.key) || 'field'; if (/^\d/.test(n)) n = '_' + n;
+    const base = n; let i = 2; while (used.has(n)) n = base + i++;
+    used.add(n); out.set(f.key, kwSafe(n, lang));
+  }
+  return out;
+}
+const bareId = n => n.replace(/^`|`$/g, '').replace(/^r#/, '');   // 예약어 표시를 뗀 실제 이름 (JSON 키와 비교용)
+const upFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
+const childFirst = m => [...m.classes].reverse();                 // 선언 순서가 중요한 언어용 (C++·Python): 자식 클래스 먼저
+
+// 타입 이름 고르기: obj·arr는 필요할 때만 계산해요 (객체 리터럴에 바로 넣으면 배열이 아닌 필드에서도 T(t.el)이 불려 오류)
+const tyOf = (t, M, arr, obj = c => c) => t.k === 'obj' ? obj(t.cls) : t.k === 'arr' ? arr(t.el || { k: 'any' }) : M[t.k];
+
 const LANGS = {
   java: { name: 'Java (Lombok)', gen(m, o){
-    const T = t => ({ str: 'String', int: 'Integer', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Object', null: 'Object', obj: t.cls, arr: `List<${t.el ? T(t.el) : 'Object'}>` })[t.k];
+    const T = t => tyOf(t, { str: 'String', int: 'Integer', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Object', null: 'Object' }, el => `List<${T(el)}>`);
     let imports = new Set(['lombok.Data', 'lombok.NoArgsConstructor', 'lombok.AllArgsConstructor']); let body = '';
-    m.classes.forEach(c => { body += `\n@Data\n@NoArgsConstructor\n@AllArgsConstructor\npublic class ${c.name} {\n`;
-      c.fields.forEach(f => { const n = camel(f.key); if (n !== f.key){ body += `    @JsonProperty("${f.key}")\n`; imports.add('com.fasterxml.jackson.annotation.JsonProperty'); } if (f.t.k === 'arr') imports.add('java.util.List'); body += `    private ${T(f.t)} ${n};\n`; });
+    m.classes.forEach(c => { const N = idents(c, camel, 'java'); body += `\n@Data\n@NoArgsConstructor\n${c.fields.size ? '@AllArgsConstructor\n' : ''}public class ${c.name} {\n`;
+      c.fields.forEach(f => { const n = N.get(f.key); if (n !== f.key){ body += `    @JsonProperty("${f.key}")\n`; imports.add('com.fasterxml.jackson.annotation.JsonProperty'); } if (f.t.k === 'arr') imports.add('java.util.List'); body += `    private ${T(f.t)} ${n};\n`; });
       body += '}\n'; });
     return [...imports].sort().map(i => `import ${i};`).join('\n') + '\n' + body; } },
+  pojo: { name: 'Java (getter/setter)', gen(m){
+    const T = t => tyOf(t, { str: 'String', int: 'Integer', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Object', null: 'Object' }, el => `List<${T(el)}>`);
+    const imports = new Set(); let body = '';
+    m.classes.forEach(c => { const N = idents(c, camel, 'java'), fs = [...c.fields.values()];
+      body += `\npublic class ${c.name} {\n`;
+      fs.forEach(f => { const n = N.get(f.key); if (n !== f.key){ body += `    @JsonProperty("${f.key}")\n`; imports.add('com.fasterxml.jackson.annotation.JsonProperty'); } if (f.t.k === 'arr') imports.add('java.util.List'); body += `    private ${T(f.t)} ${n};\n`; });
+      fs.forEach(f => { const n = N.get(f.key), t = T(f.t), A = upFirst(n);
+        body += `\n    public ${t} get${A}() {\n        return ${n};\n    }\n\n    public void set${A}(${t} ${n}) {\n        this.${n} = ${n};\n    }\n`; });
+      body += '}\n'; });
+    return ([...imports].sort().map(i => `import ${i};`).join('\n') + '\n' + body).replace(/^\n/, ''); } },
   record: { name: 'Java record', gen(m){
-    const T = t => ({ str: 'String', int: 'Integer', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Object', null: 'Object', obj: t.cls, arr: `List<${T(t.el)}>` })[t.k];
-    return m.classes.map(c => `public record ${c.name}(\n${[...c.fields.values()].map(f => `    ${camel(f.key) !== f.key ? `@JsonProperty("${f.key}") ` : ''}${T(f.t)} ${camel(f.key)}`).join(',\n')}\n) {}`).join('\n\n'); } },
+    const T = t => tyOf(t, { str: 'String', int: 'Integer', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Object', null: 'Object' }, el => `List<${T(el)}>`);
+    return m.classes.map(c => { const N = idents(c, camel, 'java'); return `public record ${c.name}(\n${[...c.fields.values()].map(f => `    ${N.get(f.key) !== f.key ? `@JsonProperty("${f.key}") ` : ''}${T(f.t)} ${N.get(f.key)}`).join(',\n')}\n) {}`; }).join('\n\n'); } },
   kotlin: { name: 'Kotlin data class', gen(m){
-    const T = t => ({ str: 'String', int: 'Int', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Any', null: 'Any', obj: t.cls, arr: `List<${T(t.el)}>` })[t.k] + (t.nul || t.k === 'null' || t.k === 'any' ? '?' : '');
-    return m.classes.map(c => `data class ${c.name}(\n${[...c.fields.values()].map(f => `    ${camel(f.key) !== f.key ? `@JsonProperty("${f.key}") ` : ''}val ${camel(f.key)}: ${T(f.t)}${f.opt && !/\?$/.test(T(f.t)) ? '? = null' : (f.t.nul ? ' = null' : '')}`).join(',\n')}\n)`).join('\n\n'); } },
-  ts: { name: 'TypeScript', gen(m){
-    const T = t => ({ str: 'string', int: 'number', long: 'number', float: 'number', bool: 'boolean', any: 'unknown', null: 'null', obj: t.cls, arr: `${/[|]/.test(T(t.el)) ? `(${T(t.el)})` : T(t.el)}[]` })[t.k] + (t.nul && t.k !== 'null' ? ' | null' : '');
-    return m.classes.map(c => `export interface ${c.name} {\n${[...c.fields.values()].map(f => `  ${/^[A-Za-z_$][\w$]*$/.test(f.key) ? f.key : JSON.stringify(f.key)}${f.opt ? '?' : ''}: ${T(f.t)};`).join('\n')}\n}`).join('\n\n'); } },
-  csharp: { name: 'C#', gen(m){
-    const T = t => ({ str: 'string', int: 'int', long: 'long', float: 'double', bool: 'bool', any: 'object', null: 'object', obj: t.cls, arr: `List<${T(t.el)}>` })[t.k] + (t.nul && ['int', 'long', 'float', 'bool'].includes(t.k) ? '?' : '');
-    return 'using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n\n' + m.classes.map(c => `public class ${c.name}\n{\n${[...c.fields.values()].map(f => `    [JsonPropertyName("${f.key}")]\n    public ${T(f.t)} ${pascal(f.key)} { get; set; }`).join('\n\n')}\n}`).join('\n\n'); } },
+    const T = t => tyOf(t, { str: 'String', int: 'Int', long: 'Long', float: 'Double', bool: 'Boolean', any: 'Any', null: 'Any' }, el => `List<${T(el)}>`) + (t.nul || t.k === 'null' || t.k === 'any' ? '?' : '');
+    return m.classes.map(c => { const N = idents(c, camel, 'kotlin'); return `data class ${c.name}(\n${[...c.fields.values()].map(f => `    ${bareId(N.get(f.key)) !== f.key ? `@JsonProperty("${f.key}") ` : ''}val ${N.get(f.key)}: ${T(f.t)}${f.opt && !/\?$/.test(T(f.t)) ? '? = null' : (f.t.nul ? ' = null' : '')}`).join(',\n')}\n)`; }).join('\n\n'); } },
   python: { name: 'Python dataclass', gen(m){
-    const T = t => { const b = ({ str: 'str', int: 'int', long: 'int', float: 'float', bool: 'bool', any: 'Any', null: 'Any', obj: t.cls, arr: `List[${T(t.el)}]` })[t.k]; return t.nul && t.k !== 'null' ? `Optional[${b}]` : b; };
-    return 'from dataclasses import dataclass\nfrom typing import Any, List, Optional\n\n' + [...m.classes].reverse().map(c => `@dataclass\nclass ${c.name}:\n${[...c.fields.values()].sort((a, b) => (a.opt || a.t.nul ? 1 : 0) - (b.opt || b.t.nul ? 1 : 0)).map(f => `    ${snake(f.key) || 'field'}: ${f.opt && !f.t.nul ? `Optional[${T(f.t)}]` : T(f.t)}${f.opt || f.t.nul ? ' = None' : ''}`).join('\n') || '    pass'}`).join('\n\n\n'); } },
+    const T = t => { const b = tyOf(t, { str: 'str', int: 'int', long: 'int', float: 'float', bool: 'bool', any: 'Any', null: 'Any' }, el => `List[${T(el)}]`); return t.nul && t.k !== 'null' ? `Optional[${b}]` : b; };
+    return 'from dataclasses import dataclass\nfrom typing import Any, List, Optional\n\n' + childFirst(m).map(c => { const N = idents(c, snake, 'py');
+      return `@dataclass\nclass ${c.name}:\n${[...c.fields.values()].sort((a, b) => (a.opt || a.t.nul ? 1 : 0) - (b.opt || b.t.nul ? 1 : 0)).map(f => `    ${N.get(f.key)}: ${f.opt && !f.t.nul ? `Optional[${T(f.t)}]` : T(f.t)}${f.opt || f.t.nul ? ' = None' : ''}`).join('\n') || '    pass'}`; }).join('\n\n\n'); } },
+  pydantic: { name: 'Python Pydantic v2', gen(m){
+    const T = t => { const b = tyOf(t, { str: 'str', int: 'int', long: 'int', float: 'float', bool: 'bool', any: 'Any', null: 'Any' }, el => `List[${T(el)}]`); return t.nul && t.k !== 'null' ? `Optional[${b}]` : b; };
+    let alias = false;
+    const body = childFirst(m).map(c => { const N = idents(c, k => { const s = snake(k); return /^\d/.test(s) ? 'f_' + s : s; }, 'py'), fs = [...c.fields.values()]; const anyAlias = fs.some(f => N.get(f.key) !== f.key); alias = alias || anyAlias;
+      const lines = fs.map(f => { const n = N.get(f.key), opt = f.opt || f.t.nul, t = f.opt && !f.t.nul ? `Optional[${T(f.t)}]` : T(f.t);
+        const dflt = n !== f.key ? ` = Field(${opt ? 'default=None, ' : ''}alias=${JSON.stringify(f.key)})` : (opt ? ' = None' : '');
+        return `    ${n}: ${t}${dflt}`; });
+      return `class ${c.name}(BaseModel):\n${anyAlias ? '    model_config = ConfigDict(populate_by_name=True)\n\n' : ''}${lines.join('\n') || '    pass'}`; }).join('\n\n\n');
+    return `from typing import Any, List, Optional\n\nfrom pydantic import BaseModel${alias ? ', ConfigDict, Field' : ''}\n\n\n` + body +
+      `\n\n\n# 사용: ${m.classes[0] ? m.classes[0].name : 'Root'}.model_validate_json(text)${alias ? '  /  .model_dump(by_alias=True) 로 원래 키 이름 유지' : ''}`; } },
+  csharp: { name: 'C#', gen(m){
+    const T = t => tyOf(t, { str: 'string', int: 'int', long: 'long', float: 'double', bool: 'bool', any: 'object', null: 'object' }, el => `List<${T(el)}>`) + (t.nul && ['int', 'long', 'float', 'bool'].includes(t.k) ? '?' : '');
+    return 'using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n\n' + m.classes.map(c => { const N = idents(c, k => { const p = pascal(k); return p === c.name ? p + 'Value' : p; }, 'cs');
+      return `public class ${c.name}\n{\n${[...c.fields.values()].map(f => `    [JsonPropertyName(${JSON.stringify(f.key)})]\n    public ${T(f.t)} ${N.get(f.key)} { get; set; }`).join('\n\n')}\n}`; }).join('\n\n'); } },
+  cpp: { name: 'C++ (nlohmann/json)', gen(m){
+    let usesOpt = false, usesVec = false, usesInt64 = false;
+    const B = t => { if (t.k === 'arr') usesVec = true; if (t.k === 'long') usesInt64 = true;
+      return tyOf(t, { str: 'std::string', int: 'int', long: 'std::int64_t', float: 'double', bool: 'bool', any: 'nlohmann::json', null: 'nlohmann::json' }, el => `std::vector<${B(el)}>`); };
+    const isJson = t => t.k === 'any' || t.k === 'null';
+    const body = childFirst(m).map(c => { const N = idents(c, snake, 'cpp'), fs = [...c.fields.values()];
+      const F = fs.map(f => { const b = B(f.t), opt = (f.opt || f.t.nul) && !isJson(f.t); if (opt) usesOpt = true; return { f, n: N.get(f.key), b, opt, k: JSON.stringify(f.key) }; });
+      const decl = F.map(x => `    ${x.opt ? `std::optional<${x.b}>` : x.b} ${x.n};`).join('\n');
+      const from = F.map(x => isJson(x.f.t) ? `    x.${x.n} = j.value(${x.k}, nlohmann::json());`
+        : x.opt ? `    if (auto it = j.find(${x.k}); it != j.end() && !it->is_null()) x.${x.n} = it->get<${x.b}>();`
+        : `    j.at(${x.k}).get_to(x.${x.n});`).join('\n');
+      const to = F.map(x => !x.opt ? `    j[${x.k}] = x.${x.n};`
+        : x.f.opt ? `    if (x.${x.n}) j[${x.k}] = *x.${x.n};`
+        : `    j[${x.k}] = x.${x.n} ? nlohmann::json(*x.${x.n}) : nlohmann::json(nullptr);`).join('\n');
+      return `struct ${c.name} {\n${decl}\n};\n\ninline void from_json(const nlohmann::json& j, ${c.name}& x) {\n${from}\n}\n\ninline void to_json(nlohmann::json& j, const ${c.name}& x) {\n    j = nlohmann::json::object();\n${to}\n}`; }).join('\n\n');
+    const inc = [usesInt64 && '<cstdint>', usesOpt && '<optional>', '<string>', usesVec && '<vector>'].filter(Boolean).map(i => `#include ${i}`).join('\n');
+    return `// C++17 · nlohmann/json 3.x\n${inc}\n\n#include <nlohmann/json.hpp>\n\n${body}\n\n// 사용: auto root = nlohmann::json::parse(text).get<${m.classes[0] ? m.classes[0].name : 'Root'}>();`; } },
+  ts: { name: 'TypeScript', gen(m){
+    const T = t => tyOf(t, { str: 'string', int: 'number', long: 'number', float: 'number', bool: 'boolean', any: 'unknown', null: 'null' }, el => { const e = T(el); return `${/[|]/.test(e) ? `(${e})` : e}[]`; }) + (t.nul && t.k !== 'null' ? ' | null' : '');
+    return m.classes.map(c => `export interface ${c.name} {\n${[...c.fields.values()].map(f => `  ${/^[A-Za-z_$][\w$]*$/.test(f.key) ? f.key : JSON.stringify(f.key)}${f.opt ? '?' : ''}: ${T(f.t)};`).join('\n')}\n}`).join('\n\n'); } },
   go: { name: 'Go struct', gen(m){
-    const T = t => ({ str: 'string', int: 'int', long: 'int64', float: 'float64', bool: 'bool', any: 'interface{}', null: 'interface{}', obj: (t.nul ? '*' : '') + t.cls, arr: `[]${T(t.el)}` })[t.k];
-    return m.classes.map(c => `type ${c.name} struct {\n${[...c.fields.values()].map(f => `\t${pascal(f.key)} ${T(f.t)} \`json:"${f.key}${f.opt ? ',omitempty' : ''}"\``).join('\n')}\n}`).join('\n\n'); } },
+    const T = t => tyOf(t, { str: 'string', int: 'int', long: 'int64', float: 'float64', bool: 'bool', any: 'interface{}', null: 'interface{}' }, el => `[]${T(el)}`, c => (t.nul ? '*' : '') + c);
+    return m.classes.map(c => { const N = idents(c, k => { const p = pascal(k); return /^\d/.test(p) ? 'F' + p : p; }, 'go');
+      return `type ${c.name} struct {\n${[...c.fields.values()].map(f => `\t${N.get(f.key)} ${T(f.t)} \`json:"${f.key}${f.opt ? ',omitempty' : ''}"\``).join('\n')}\n}`; }).join('\n\n'); } },
+  rust: { name: 'Rust (serde)', gen(m){
+    let usesValue = false;
+    const B = t => { if (t.k === 'any' || t.k === 'null') usesValue = true; return tyOf(t, { str: 'String', int: 'i32', long: 'i64', float: 'f64', bool: 'bool', any: 'Value', null: 'Value' }, el => `Vec<${B(el)}>`); };
+    const body = m.classes.map(c => { const N = idents(c, snake, 'rust');
+      const lines = [...c.fields.values()].map(f => { const n = N.get(f.key), b = B(f.t), json = f.t.k === 'any' || f.t.k === 'null', opt = (f.opt || f.t.nul) && !json;
+        const attrs = [bareId(n) !== f.key && `rename = ${JSON.stringify(f.key)}`, f.opt && (opt ? 'skip_serializing_if = "Option::is_none"' : 'default')].filter(Boolean);
+        return `${attrs.length ? `    #[serde(${attrs.join(', ')})]\n` : ''}    pub ${n}: ${opt ? `Option<${b}>` : b},`; });
+      return `#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct ${c.name} {\n${lines.join('\n')}\n}`; }).join('\n\n');
+    return `use serde::{Deserialize, Serialize};\n${usesValue ? 'use serde_json::Value;\n' : ''}\n${body}\n\n// 사용: let root: ${m.classes[0] ? m.classes[0].name : 'Root'} = serde_json::from_str(text)?;`; } },
   swift: { name: 'Swift Codable', gen(m){
-    const T = t => ({ str: 'String', int: 'Int', long: 'Int', float: 'Double', bool: 'Bool', any: 'String', null: 'String', obj: t.cls, arr: `[${T(t.el)}]` })[t.k] + (t.nul || t.k === 'null' ? '?' : '');
+    const T = t => tyOf(t, { str: 'String', int: 'Int', long: 'Int', float: 'Double', bool: 'Bool', any: 'String', null: 'String' }, el => `[${T(el)}]`) + (t.nul || t.k === 'null' ? '?' : '');
     return m.classes.map(c => { const fs = [...c.fields.values()]; const diff = fs.some(f => camel(f.key) !== f.key);
       return `struct ${c.name}: Codable {\n${fs.map(f => `    let ${camel(f.key)}: ${T(f.t)}${f.opt && !/\?$/.test(T(f.t)) ? '?' : ''}`).join('\n')}${diff ? `\n\n    enum CodingKeys: String, CodingKey {\n${fs.map(f => `        case ${camel(f.key)}${camel(f.key) !== f.key ? ` = "${f.key}"` : ''}`).join('\n')}\n    }` : ''}\n}`; }).join('\n\n'); } },
   dart: { name: 'Dart (Flutter)', gen(m){
-    const T = t => ({ str: 'String', int: 'int', long: 'int', float: 'double', bool: 'bool', any: 'dynamic', null: 'dynamic', obj: t.cls, arr: `List<${T(t.el)}>` })[t.k];
+    const T = t => tyOf(t, { str: 'String', int: 'int', long: 'int', float: 'double', bool: 'bool', any: 'dynamic', null: 'dynamic' }, el => `List<${T(el)}>`);
     const N = (t, f) => T(t) + ((t.nul || f.opt) && !['dynamic'].includes(T(t)) ? '?' : '');
     const from = (t, x) => t.k === 'obj' ? `${t.cls}.fromJson(${x})` : t.k === 'arr' ? `(${x} as List).map((e) => ${from(t.el, 'e')}).toList()` : t.k === 'float' ? `(${x} as num).toDouble()` : x;
     return m.classes.map(c => { const fs = [...c.fields.values()];
-      return `class ${c.name} {\n${fs.map(f => `  final ${N(f.t, f)} ${camel(f.key)};`).join('\n')}\n\n  ${c.name}({${fs.map(f => `${(f.t.nul || f.opt) ? '' : 'required '}this.${camel(f.key)}`).join(', ')}});\n\n  factory ${c.name}.fromJson(Map<String, dynamic> json) => ${c.name}(\n${fs.map(f => `        ${camel(f.key)}: ${(f.t.nul || f.opt) && ['obj', 'arr', 'float'].includes(f.t.k) ? `json['${f.key}'] == null ? null : ` : ''}${from(f.t, `json['${f.key}']`)},`).join('\n')}\n      );\n}`; }).join('\n\n'); } }
+      return `class ${c.name} {\n${fs.map(f => `  final ${N(f.t, f)} ${camel(f.key)};`).join('\n')}\n\n  ${c.name}({${fs.map(f => `${(f.t.nul || f.opt) ? '' : 'required '}this.${camel(f.key)}`).join(', ')}});\n\n  factory ${c.name}.fromJson(Map<String, dynamic> json) => ${c.name}(\n${fs.map(f => `        ${camel(f.key)}: ${(f.t.nul || f.opt) && ['obj', 'arr', 'float'].includes(f.t.k) ? `json['${f.key}'] == null ? null : ` : ''}${from(f.t, `json['${f.key}']`)},`).join('\n')}\n      );\n}`; }).join('\n\n'); } },
+  php: { name: 'PHP 8.1', gen(m){
+    const B = t => ({ str: 'string', int: 'int', long: 'int', float: 'float', bool: 'bool', any: 'mixed', null: 'mixed', obj: t.cls, arr: 'array' })[t.k];
+    const D = t => t.k === 'arr' ? `list<${D(t.el)}>` : B(t);             // PHPDoc 용 상세 타입
+    const needs = t => t.k === 'obj' || (t.k === 'arr' && needs(t.el));
+    const V = ['$x', '$y', '$z', '$w'];
+    const conv = (t, e, d = 0) => t.k === 'obj' ? `${t.cls}::fromArray(${e})` : t.k === 'arr' && needs(t.el) ? `array_map(fn(array ${V[d] || '$v' + d}) => ${conv(t.el, V[d] || '$v' + d, d + 1)}, ${e})` : e;
+    const body = m.classes.map(c => { const N = idents(c, camel, 'php');
+      const fs = [...c.fields.values()].map(f => ({ f, n: N.get(f.key), opt: f.opt || f.t.nul, k: `'${f.key.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` }))
+        .sort((a, b) => (a.opt ? 1 : 0) - (b.opt ? 1 : 0));                 // 선택 인자는 뒤로
+      const params = fs.map(x => { const b = B(x.f.t); return `        public readonly ${x.opt && b !== 'mixed' ? '?' : ''}${b} $${x.n}${x.opt ? ' = null' : ''},`; }).join('\n');
+      const docs = fs.filter(x => x.f.t.k === 'arr').map(x => `     * @param ${x.opt ? '?' : ''}${D(x.f.t)} $${x.n}`);
+      const args = fs.map(x => { const e = `$data[${x.k}]`;
+        return `            ${x.n}: ${!x.opt ? conv(x.f.t, e) : needs(x.f.t) ? `isset(${e}) ? ${conv(x.f.t, e)} : null` : `${e} ?? null`},`; }).join('\n');
+      return `final class ${c.name}\n{\n${docs.length ? `    /**\n${docs.join('\n')}\n     */\n` : ''}    public function __construct(\n${params}\n    ) {}\n\n    public static function fromArray(array $data): self\n    {\n        return new self(\n${args}\n        );\n    }\n}`; }).join('\n\n');
+    return `<?php\n\ndeclare(strict_types=1);\n\n${body}\n\n// 사용: $root = ${m.classes[0] ? m.classes[0].name : 'Root'}::fromArray(json_decode($text, true, flags: JSON_THROW_ON_ERROR));`; } }
 };
-tool({ id: 'json2code', cat: 'conv', name: 'JSON → 코드', icon: '{}', keys: 'json to code model dto class java lombok kotlin typescript interface go struct python dataclass c# swift dart', desc: 'API 응답 JSON으로 DTO/모델 클래스를 만들어요. Java(Lombok)·Kotlin·TypeScript·Go 등.',
+tool({ id: 'json2code', cat: 'conv', name: 'JSON → 코드', icon: '{}', keys: 'json to code model dto class java lombok pojo getter setter kotlin typescript interface go struct python dataclass pydantic c# csharp c++ cpp struct nlohmann rust serde swift dart php 클래스 변환', desc: 'API 응답 JSON으로 DTO/모델 클래스를 만들어요. Java·Python·C#·C++·Kotlin·TypeScript·Go·Rust·Swift·Dart·PHP 지원.',
   build: () => ioTool({
     opts: [{ id: 'lang', type: 'select', label: '언어', options: Object.entries(LANGS).map(([k, v]) => [k, v.name]), value: 'java' },
       { id: 'root', type: 'text', label: '최상위 클래스', value: 'Root', attrs: 'style="width:120px"' }],
