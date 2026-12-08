@@ -104,7 +104,7 @@
   .ln:hover { background: rgba(255, 255, 255, 0.03); }
   .ln.target-line { background: var(--highlight-line); }
   .ln .no {
-    flex: 0 0 84px; text-align: right; color: var(--muted);
+    flex: 0 0 100px; text-align: right; color: var(--muted);
     user-select: none; border-right: 1px solid var(--border);
     padding: 1px 10px 1px 0;
   }
@@ -175,6 +175,10 @@
     cursor: pointer; font-family: var(--mono); font-size: 11.5px;
   }
   .search-item:hover { background: var(--panel-2); border-color: var(--border); }
+  .search-item.active { background: rgba(59, 130, 246, 0.14); border-color: var(--accent); }
+  .search-nav { display: flex; align-items: center; gap: 4px; flex: none; }
+  .search-nav .btn { padding: 3px 7px; }
+  .match-pos { color: var(--muted); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
   .search-item-meta { color: #60a5fa; font-weight: 600; margin-bottom: 2px; }
   .search-item-preview {
     color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -234,6 +238,29 @@
     opacity: 0.9;
   }
   .status-msg { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+  .footer-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+  /* 실시간 메모리 배지 & 상세 패널 */
+  .mem-badge {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 10px; font-family: var(--mono); font-size: 11px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .mem-badge:hover { border-color: #58a6ff; }
+  .mem-panel {
+    position: absolute; right: 12px; bottom: calc(100% + 8px); width: 440px; max-width: calc(100vw - 24px); z-index: 40;
+    background: #1e2530; border: 1px solid #4b5563; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); padding: 10px 12px; display: none;
+    font-family: var(--mono); font-size: 11.5px;
+  }
+  .mem-panel.open { display: block; }
+  .mem-panel h4 { margin: 0 0 6px; font-size: 12px; color: #93c5fd; display: flex; justify-content: space-between; }
+  .mem-panel table { width: 100%; border-collapse: collapse; }
+  .mem-panel td { padding: 2px 0; vertical-align: top; }
+  .mem-panel td:last-child { text-align: right; color: var(--text); white-space: nowrap; padding-left: 8px; }
+  .mem-panel td:first-child { color: var(--muted); white-space: nowrap; }
+  .mem-panel canvas { width: 100%; height: 40px; display: block; margin: 4px 0 6px; }
+  .mem-note { color: var(--muted); font-size: 10.5px; line-height: 1.5; margin-top: 6px; font-family: sans-serif; }
 </style>
 </head>
 <body>
@@ -287,8 +314,8 @@
       <div style="font-size: 36px;">📄</div>
       <div style="font-size: 16px; font-weight: 600;">대용량 로그 · CSV · 텍스트 파일을 여기에 드래그하세요</div>
       <div style="color: var(--muted); text-align: center; line-height: 1.6;">
-        네트워크 전송 0바이트 · 500줄 단위 양방향 무한 스크롤 &amp; 최대 5,000줄 텍스트 버퍼 (화면 근처만 DOM 렌더링)<br/>
-        인덱싱·검색은 백그라운드 Worker에서 수행 · 하단 슬라이더 실시간 줄 미리보기 지원
+        네트워크 전송 0바이트 · 열자마자 바로 표시하고 줄 인덱싱은 여러 Worker가 백그라운드에서 병렬 진행<br/>
+        인덱싱 중에도 맨 아래 · 슬라이더 · 검색 사용 가능 · 검색은 전체 매치를 압축 저장 · 하단 🧠 실시간 메모리
       </div>
       <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">로컬 파일 선택</button>
     </div>
@@ -306,7 +333,12 @@
           <span class="search-status-dot" id="searchDot"></span>
           <strong id="searchSummary" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">검색 결과</strong>
         </div>
-        <button class="btn" id="closeSearchBtn">✕</button>
+        <div class="search-nav">
+          <span class="match-pos" id="matchPos"></span>
+          <button class="btn" id="prevMatchBtn" title="이전 매치 (Shift+F3)">▲</button>
+          <button class="btn" id="nextMatchBtn" title="다음 매치 (F3)">▼</button>
+          <button class="btn" id="closeSearchBtn">✕</button>
+        </div>
       </div>
       <div class="search-list" id="searchList"></div>
     </div>
@@ -323,7 +355,7 @@
           <div class="scrub-tooltip-line" id="scrubTooltipLine">Line 1 (0.0%)</div>
           <div class="scrub-tooltip-snippet" id="scrubTooltipSnippet">미리보기 로딩 중...</div>
         </div>
-        <input type="range" class="scrub-slider" id="scrubSlider" min="1" max="1" value="1" disabled />
+        <input type="range" class="scrub-slider" id="scrubSlider" min="0" max="1000000" value="0" disabled />
       </div>
 
       <div class="divider"></div>
@@ -333,17 +365,30 @@
       <button class="btn" id="lineJumpBtn" disabled>이동</button>
     </div>
 
-    <div class="status-msg" id="statusMsg">대기 중</div>
+    <div class="footer-right">
+      <div class="status-msg" id="statusMsg">대기 중</div>
+      <button class="mem-badge" id="memBadge" title="실시간 메모리 (클릭하면 상세)">🧠 메모리</button>
+    </div>
+
+    <div class="mem-panel" id="memPanel">
+      <h4><span>실시간 메모리 (1초 갱신)</span><span id="memJsNow"></span></h4>
+      <canvas id="memSpark" width="416" height="40"></canvas>
+      <table id="memTable"></table>
+      <div class="mem-note" id="memNote"></div>
+    </div>
   </div>
 </div>
 
 <script>
 /*
- * 메모리 설계 요약
- *  - 파일 전체 스캔(인덱싱/검색)은 Web Worker에서 수행하고 작업이 끝나면 terminate → 스캔 중 생긴 버퍼가 Worker 힙과 함께 통째로 반환됨.
- *  - 메인 스레드는 최대 MAX_WINDOW_LINES 줄의 "텍스트"만 들고 있고,
- *    DOM은 BLOCK_LINES(100줄) 블록 단위로 화면 근처 블록만 실제 행을 만든다(나머지는 높이만 있는 빈 div).
- *  - 검색 결과는 상한(MAX_MATCHES)이 있는 타입 배열에 저장하고, 목록은 보이는 항목만 그리는 가상 리스트.
+ * 설계 요약
+ *  - 화면 창(window)은 "바이트 위치" 기준: 블록마다 startByte/endByte를 기억하므로
+ *    줄 인덱스가 없어도 파일 어디든(맨 아래, 슬라이더 위치) 바로 열고 위/아래로 무한 스크롤 가능.
+ *  - 줄 인덱싱은 파일을 여러 구간으로 나눠 Worker 여러 개가 병렬로 수행.
+ *    인덱스가 아직 안 닿은 구간의 줄 번호는 '≈'(추정)으로 표시하고, 인덱싱이 닿으면 자동으로 정확한 번호로 교체.
+ *  - 메인 스레드는 최대 MAX_WINDOW_LINES 줄의 텍스트만 들고, DOM은 화면 근처 블록(100줄 단위)만 실제로 그림.
+ *  - 검색은 인덱싱을 기다리지 않고 바로 Worker에서 시작. 모든 매치를 (줄, 바이트) 차이값 varint로 압축 저장.
+ *  - 하단 🧠 배지: 1초마다 JS 힙 / 텍스트 버퍼 / DOM / 인덱스 / 검색 저장소 크기를 표시.
  */
 
 // =====================================================================
@@ -366,157 +411,275 @@ function scanWorkerMain(scope) {
     return new Uint8Array(await file.slice(start, end).arrayBuffer());
   }
 
-  // 줄바꿈 위치만 세면서 SPARSE_STEP 줄마다 바이트 오프셋을 기록
-  async function runIndex({ file, step, chunkBytes }) {
-    let pos = 0;
-    let lines = 0;
+  // [start, end) 구간의 줄바꿈 수를 세고, 구간 내 로컬 step줄마다 (로컬 줄바꿈 수, 다음 줄 시작 바이트)를 기록
+  async function runIndex({ file, start, end, step, chunkBytes, depth = 2 }) {
+    let pos = start;
+    let newlines = 0;
     let pending = [];
     let lastPost = Date.now();
     let lastByte = NL;
 
-    while (pos < file.size) {
+    const post = (type) => {
+      const cps = Float64Array.from(pending);
+      pending = [];
+      scope.postMessage({ type, bytes: pos - start, newlines, cps, lastByte }, [cps.buffer]);
+    };
+
+    // 읽기 요청을 depth개까지 미리 걸어두고 처리 (디스크 읽기와 계산을 겹침, 스레드는 1개 그대로)
+    const queue = [];
+    let nextStart = pos;
+    const fill = () => {
+      while (queue.length < depth && nextStart < end) {
+        const s = nextStart;
+        const e = Math.min(end, s + chunkBytes);
+        queue.push(readSlice(file, s, e));
+        nextStart = e;
+      }
+    };
+    fill();
+    while (pos < end) {
       if (scope.terminated) return;
-      const end = Math.min(file.size, pos + chunkBytes);
-      const buf = await readSlice(file, pos, end);
+      const stop = Math.min(end, pos + chunkBytes);
+      const buf = await queue.shift();
+      fill();
       // Uint8Array.indexOf는 네이티브(memchr) 구현이라 바이트 단위 JS 루프보다 훨씬 빠름
       let i = buf.indexOf(NL);
       while (i !== -1) {
-        lines++;
-        if (lines % step === 0) pending.push(pos + i + 1);
+        newlines++;
+        if (newlines % step === 0) pending.push(newlines, pos + i + 1);
         i = buf.indexOf(NL, i + 1);
       }
       if (buf.length) lastByte = buf[buf.length - 1];
-      pos = end;
+      pos = stop;
 
       const now = Date.now();
       if (now - lastPost > 100) {
-        scope.postMessage({ type: 'progress', bytes: pos, lines, offsets: pending });
-        pending = [];
+        post('progress');
         lastPost = now;
       }
     }
-    if (file.size > 0 && lastByte !== NL) lines++;
-    scope.postMessage({ type: 'done', bytes: pos, lines, offsets: pending });
+    post('done');
   }
 
-  // 청크를 한 번만 디코딩하고, 줄 단위로 정규식 검사.
-  // 매치된 줄에 대해서만 바이트 버퍼를 따라가며 줄 시작 바이트 오프셋을 계산.
-  async function runSearch({ file, pattern, flags, encoding, maxMatches, chunkBytes }) {
-    const re = new RegExp(pattern, flags);
+  // 전체 파일 검색. 매치는 MATCH_CHUNK개씩 묶어 (줄 차이, 바이트 차이)를 varint로 압축해 전송.
+  async function runSearch({ file, pattern, flags, plain, encoding, chunkBytes, budget, matchChunk, depth = 2 }) {
+    const reLine = new RegExp(pattern, flags);            // 정규식 모드: 줄 단위 검사
+    const reAll = new RegExp(pattern, 'g' + flags);       // 일반 텍스트 모드: 청크 전체에 한 번에 실행
     const decoder = new TextDecoder(encoding);
-    let pos = 0;
-    let lineNo = 0;
-    let size = chunkBytes;
+    let pos = 0;        // 진행률 표시용 (읽은 바이트)
+    let lineBase = 0;   // 지금까지 검사한 줄바꿈 수
     let total = 0;
-    let batchLines = [];
-    let batchOffsets = [];
+    let storedBytes = 0;
+    let storing = true;
+    let cur = null;
+    let outChunks = [];
     let lastPost = Date.now();
 
-    const flush = () => {
-      const lines = Uint32Array.from(batchLines);
-      const offsets = Float64Array.from(batchOffsets);
-      batchLines = [];
-      batchOffsets = [];
-      scope.postMessage({ type: 'matches', lines, offsets, bytes: pos }, [lines.buffer, offsets.buffer]);
+    const putVarint = (v) => {
+      const b = cur.buf;
+      while (v >= 128) { b[cur.p++] = (v % 128) | 128; v = Math.floor(v / 128); }
+      b[cur.p++] = v;
+    };
+    const closeChunk = () => {
+      if (!cur) return;
+      const data = cur.buf.slice(0, cur.p);
+      outChunks.push({ count: cur.count, firstLine: cur.firstLine, firstByte: cur.firstByte, data });
+      storedBytes += data.byteLength + 64;
+      cur = null;
+      if (storedBytes >= budget) storing = false;
+    };
+    const addMatch = (line, byte) => {
+      total++;
+      if (!storing) return;
+      if (!cur) {
+        cur = { count: 1, firstLine: line, firstByte: byte, lastLine: line, lastByte: byte, buf: new Uint8Array(matchChunk * 14), p: 0 };
+        return;
+      }
+      putVarint(line - cur.lastLine);
+      putVarint(byte - cur.lastByte);
+      cur.count++;
+      cur.lastLine = line;
+      cur.lastByte = byte;
+      if (cur.count >= matchChunk) closeChunk();
+    };
+    const flush = (type, extra) => {
+      closeChunk();
+      const chunks = outChunks;
+      outChunks = [];
+      scope.postMessage(Object.assign({ type, chunks, total, bytes: pos, storing }, extra || {}), chunks.map(c => c.data.buffer));
     };
 
-    while (pos < file.size) {
-      if (scope.terminated) return;
-      const end = Math.min(file.size, pos + size);
-      const buf = await readSlice(file, pos, end);
-      const atEnd = end >= file.size;
-      // 마지막 줄바꿈까지만 처리하고, 잘린 꼬리 줄은 다음 슬라이스에서 다시 읽음(복사/병합 없음)
-      const cut = atEnd ? buf.length : buf.lastIndexOf(NL) + 1;
-      if (cut === 0) { size *= 2; continue; } // 한 줄이 청크보다 긴 경우
-      size = chunkBytes;
-
+    // 한 줄 이상으로 이루어진(줄 경계로 시작하는) 바이트 조각을 검사. base는 조각의 파일 오프셋.
+    const scanRegion = (region, base) => {
       // UTF-8/EUC-KR 모두 0x0A가 멀티바이트 문자 내부에 나오지 않으므로 줄 경계에서 자르면 안전
-      const text = decoder.decode(buf.subarray(0, cut));
+      const text = decoder.decode(region);
       const tlen = text.length;
-      let s = 0;
-      let lineInChunk = 0;
+      // 매치된 줄에 대해서만 바이트 버퍼를 따라가며 줄 시작 바이트를 계산
       let byteLine = 0;
       let bytePtr = 0;
+      const byteOfLine = (li) => {
+        while (byteLine < li) { bytePtr = region.indexOf(NL, bytePtr) + 1; byteLine++; }
+        return base + bytePtr;
+      };
 
-      while (s < tlen) {
-        let e = text.indexOf('\n', s);
-        const next = e === -1 ? tlen : e + 1;
-        if (e === -1) e = tlen;
-        let le = e;
-        if (le > s && text.charCodeAt(le - 1) === 13) le--;
-        lineNo++;
-        if (re.test(text.substring(s, le))) {
-          while (byteLine < lineInChunk) {
-            bytePtr = buf.indexOf(NL, bytePtr) + 1;
-            byteLine++;
-          }
-          batchLines.push(lineNo);
-          batchOffsets.push(pos + bytePtr);
-          total++;
-          if (total >= maxMatches) {
-            flush();
-            scope.postMessage({ type: 'done', truncated: true, total, bytes: pos + cut });
-            return;
-          }
+      if (plain) {
+        // 줄마다 substring을 만들지 않고, 조각 전체에서 매치 위치만 찾은 뒤 그 줄 번호를 계산
+        let lineInRegion = 0;
+        let scanPos = 0;
+        reAll.lastIndex = 0;
+        let m;
+        while ((m = reAll.exec(text)) !== null) {
+          if (m[0].length === 0) { reAll.lastIndex++; continue; }
+          const idx = m.index;
+          let nl = text.indexOf('\n', scanPos);
+          while (nl !== -1 && nl < idx) { lineInRegion++; scanPos = nl + 1; nl = text.indexOf('\n', scanPos); }
+          addMatch(lineBase + lineInRegion + 1, byteOfLine(lineInRegion));
+          // 같은 줄의 나머지 매치는 건너뜀 (줄 단위 1건)
+          reAll.lastIndex = nl === -1 ? tlen : nl + 1;
         }
-        lineInChunk++;
-        s = next;
+      } else {
+        let st = 0;
+        let lineInRegion = 0;
+        while (st < tlen) {
+          let e = text.indexOf('\n', st);
+          const next = e === -1 ? tlen : e + 1;
+          if (e === -1) e = tlen;
+          let le = e;
+          if (le > st && text.charCodeAt(le - 1) === 13) le--;
+          if (reLine.test(text.substring(st, le))) addMatch(lineBase + lineInRegion + 1, byteOfLine(lineInRegion));
+          lineInRegion++;
+          st = next;
+        }
       }
-      pos += cut;
+
+      // 이 조각의 줄바꿈 수만큼 줄 번호 기준을 이동
+      let i = region.indexOf(NL);
+      while (i !== -1) { lineBase++; i = region.indexOf(NL, i + 1); }
+    };
+
+    // 고정 크기 조각을 depth개까지 미리 읽어두고 처리 (스레드 1개로 읽기와 검사를 겹침).
+    // 조각 경계에 걸친 줄 하나만 작은 버퍼로 이어 붙여 따로 검사.
+    const queue = [];
+    let nextStart = 0;
+    const fill = () => {
+      while (queue.length < depth && nextStart < file.size) {
+        const st = nextStart;
+        const en = Math.min(file.size, st + chunkBytes);
+        queue.push(readSlice(file, st, en).then(buf => ({ st, buf })));
+        nextStart = en;
+      }
+    };
+    let carry = [];
+    let carryLen = 0;
+    let carryStart = 0;
+    const joinCarry = (extra) => {
+      const out = new Uint8Array(carryLen + extra.length);
+      let o = 0;
+      for (const c of carry) { out.set(c, o); o += c.length; }
+      out.set(extra, o);
+      carry = [];
+      carryLen = 0;
+      return out;
+    };
+
+    fill();
+    while (queue.length) {
+      if (scope.terminated) return;
+      const { st, buf } = await queue.shift();
+      fill();
+      pos = st + buf.length;
+      const first = buf.indexOf(NL);
+      if (first === -1) {
+        // 조각 전체가 한 줄의 중간 (아주 긴 줄)
+        if (!carryLen) carryStart = st;
+        carry.push(buf);
+        carryLen += buf.length;
+        continue;
+      }
+      let bodyStart = 0;
+      if (carryLen) {
+        const cs = carryStart;
+        scanRegion(joinCarry(buf.subarray(0, first + 1)), cs);
+        bodyStart = first + 1;
+      }
+      const last = buf.lastIndexOf(NL);
+      if (last + 1 > bodyStart) scanRegion(buf.subarray(bodyStart, last + 1), st + bodyStart);
+      if (last + 1 < buf.length) {
+        carry = [buf.slice(last + 1)];   // 꼬리만 복사 (4MB 원본은 놓아줌)
+        carryLen = buf.length - last - 1;
+        carryStart = st + last + 1;
+      }
 
       const now = Date.now();
-      if (now - lastPost > 80) {
-        flush();
+      if (now - lastPost > 100) {
+        flush('matches');
         lastPost = now;
       }
     }
-    flush();
-    scope.postMessage({ type: 'done', truncated: false, total, bytes: pos });
+    if (scope.terminated) return;
+    if (carryLen) {
+      const cs = carryStart;
+      scanRegion(joinCarry(new Uint8Array(0)), cs);   // 개행 없이 끝나는 마지막 줄
+    }
+    flush('done');
   }
 }
 
 (() => {
   // === 메모리/동작 상수 ===
-  const SPARSE_STEP = 1000;                  // 1,000줄마다 바이트 체크포인트 기록
-  const CHUNK_LINES = 500;                   // 한 번에 파일에서 읽어오는 줄 수
+  const SPARSE_STEP = 1000;                  // 구간마다 1,000줄마다 바이트 체크포인트 기록
+  const CHUNK_LINES = 500;                   // 스크롤 시 한 번에 읽어오는 줄 수
   const BLOCK_LINES = 100;                   // DOM 렌더링/해제 단위
   const MAX_WINDOW_LINES = 5000;             // 메모리에 유지하는 텍스트 줄 수 (DOM은 화면 근처 블록만)
   const MAX_DISPLAY_CHARS = 4000;            // 한 줄 표시 최대 글자 수 (초과 시 '전체 보기')
   const MAX_CELL_CHARS = 1000;               // CSV 셀 표시 최대 글자 수
   const MAX_GRID_COLS = 64;                  // CSV 표시 최대 열 수 (초과분은 마지막 열에 합침)
-  const MAX_MATCHES = 200000;                // 저장할 최대 검색 결과 수
-  const SEARCH_ITEM_H = 48;                  // 검색 결과 항목 고정 높이(px)
   const READ_CHUNK_BYTES = 4 * 1024 * 1024;  // Worker 스캔 시 한 번에 읽는 바이트
+  const MIN_RANGE_BYTES = 64 * 1024 * 1024;  // 병렬 인덱싱 구간 최소 크기
+  const READ_DEPTH = Math.max(1, +(new URLSearchParams(location.search).get('readDepth') || 2)); // Worker당 동시에 걸어두는 읽기 요청 수
+  const SEARCH_ITEM_H = 48;                  // 검색 결과 항목 고정 높이(px)
+  const SEARCH_STORE_BUDGET = 128 * 1024 * 1024; // 검색 결과 저장 한도 (넘으면 개수만 계속 셈)
+  const MATCH_CHUNK = 4096;                  // 검색 결과 압축 청크 크기
   const PREVIEW_CACHE_MAX = 300;             // 검색 결과 미리보기 캐시 개수
+  const SLIDER_MAX = 1000000;                // 슬라이더 해상도 (파일 바이트 비율)
 
-  // === File & Index State ===
+  // === File State ===
   let currentFile = null;
   let encoding = 'utf-8';
-  let totalLines = 0;
-  let indexComplete = false;
-  let avgLineBytes = 200;
-  let indexTask = null;
-  let indexPromise = Promise.resolve(false);
-  let resolveIndexPromise = null;
 
-  let sparseOffsets = new Float64Array(1024);
-  let sparseCount = 0;
+  // === Index State (병렬 구간 인덱싱) ===
+  // range: { start, end, processed, newlines, done, pending: number[], lastByte, task }
+  let ranges = [];
+  let frontier = 0;          // 아직 끝나지 않은 첫 구간 (그 앞 구간들은 줄 번호 확정)
+  let frontierBase = 0;      // frontier 구간 이전까지의 줄바꿈 수
+  let coveredByte = 0;       // 이 바이트까지는 정확한 줄 번호를 계산할 수 있음
+  let coveredLines = 0;      // coveredByte 이전의 줄바꿈 수
+  let indexComplete = false;
+  let totalLines = 0;
+  let avgLineBytes = 200;
+  let avgFromIndex = false;  // true면 avgLineBytes가 인덱싱 결과 기반
+  let cpLine = new Float64Array(1024);   // 체크포인트: 그 바이트에서 시작하는 줄 번호
+  let cpByte = new Float64Array(1024);
+  let cpCount = 0;
+  let indexStartedAt = 0;
+  let indexElapsedMs = 0;
+  let lastIndexUi = 0;
 
   // === Sliding Window State ===
-  // block: { start, lines: string[], el, hydrated }
+  // block: { startLine, startByte, endByte, lines: string[], chars, el, hydrated }
   let blocks = [];
-  let windowStartLine = 1;
   let windowLineCount = 0;
-  let viewBody = null;        // 블록들이 들어가는 컨테이너
-  let gridHeadRow = null;     // CSV 헤더 행
-  let gridColChars = [];      // 열별 최대 글자 수 (열 너비 계산용)
-  let rowPxEstimate = 21.4;   // 아직 그려지지 않은 블록의 높이 추정용
-  let viewSeq = 0;            // 창 리셋 시 증가 → 진행 중인 비동기 로드 무효화
+  let lineExact = true;       // false면 창의 줄 번호가 추정값(≈)
+  let viewBody = null;
+  let gridHeadRow = null;
+  let gridColChars = [];
+  let rowPxEstimate = 21.4;
+  let viewSeq = 0;
   let isFetchingChunk = false;
-  let atEof = false;
   let scrollRafPending = false;
+  let upgradingLines = false;
 
-  let highlightTargetLine = null;
+  let highlightTargetLine = null;   // 창의 줄 번호 체계 기준 (추정→확정 시 함께 이동)
   let activeRegex = null;
   let wordWrap = true;
 
@@ -525,14 +688,23 @@ function scanWorkerMain(scope) {
   let scrubDebounceTimer = null;
   let scrubPreviewSeq = 0;
 
-  // === Search State ===
+  // === Search State (압축 저장소) ===
   let searchTask = null;
   let searchSeq = 0;
-  let matchLines = new Uint32Array(0);
-  let matchOffsets = new Float64Array(0);
-  let matchCount = 0;
+  let searchRunning = false;
+  let searchProgress = 0;
+  const store = {
+    chunks: [],       // { count, firstLine, firstByte, data: Uint8Array }
+    starts: [],       // 각 청크의 첫 매치 인덱스
+    count: 0,         // 저장된 매치 수
+    total: 0,         // 실제 발견된 매치 수 (저장 한도 초과분 포함)
+    bytes: 0,
+    complete: true,   // 저장 한도에 걸리지 않았는지
+    decoded: new Map(),
+  };
+  let currentMatchIdx = -1;
   let searchSpacer = null;
-  let searchRendered = { first: -1, last: -1, count: -1 };
+  let searchRendered = { first: -1, last: -1 };
   let searchRafPending = false;
   const previewCache = new Map();
 
@@ -558,6 +730,9 @@ function scanWorkerMain(scope) {
     searchSummary: document.getElementById('searchSummary'),
     searchList: document.getElementById('searchList'),
     closeSearchBtn: document.getElementById('closeSearchBtn'),
+    prevMatchBtn: document.getElementById('prevMatchBtn'),
+    nextMatchBtn: document.getElementById('nextMatchBtn'),
+    matchPos: document.getElementById('matchPos'),
     topBtn: document.getElementById('topBtn'),
     bottomBtn: document.getElementById('bottomBtn'),
     scrubSlider: document.getElementById('scrubSlider'),
@@ -567,15 +742,21 @@ function scanWorkerMain(scope) {
     lineJumpInput: document.getElementById('lineJumpInput'),
     lineJumpBtn: document.getElementById('lineJumpBtn'),
     statusMsg: document.getElementById('statusMsg'),
+    memBadge: document.getElementById('memBadge'),
+    memPanel: document.getElementById('memPanel'),
+    memSpark: document.getElementById('memSpark'),
+    memTable: document.getElementById('memTable'),
+    memNote: document.getElementById('memNote'),
+    memJsNow: document.getElementById('memJsNow'),
   };
 
   // === Utilities ===
   function formatBytes(bytes) {
-    if (bytes === 0) return '0 B';
+    if (!bytes) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + sizes[i];
+    const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+    return (bytes / Math.pow(k, i)).toFixed(i ? 1 : 0) + ' ' + sizes[i];
   }
 
   function escapeHtml(str) {
@@ -590,13 +771,8 @@ function scanWorkerMain(scope) {
     return v === 'csv' || v === 'tsv';
   }
 
-  function pushSparseOffset(byteOffset) {
-    if (sparseCount >= sparseOffsets.length) {
-      const next = new Float64Array(sparseOffsets.length * 2);
-      next.set(sparseOffsets);
-      sparseOffsets = next;
-    }
-    sparseOffsets[sparseCount++] = byteOffset;
+  function fmtLine(n) {
+    return (lineExact ? '' : '≈') + n.toLocaleString();
   }
 
   // 텍스트를 정규식 매치 기준으로 텍스트 노드 + <mark>로 채움 (innerHTML/escape 문자열 불필요)
@@ -698,122 +874,249 @@ function scanWorkerMain(scope) {
     };
   }
 
-  // === File Open & Background Sparse Indexer ===
+  // =====================================================================
+  // 병렬 백그라운드 인덱싱
+  // =====================================================================
+  function pushCp(line, byte) {
+    if (cpCount >= cpLine.length) {
+      const nl = new Float64Array(cpLine.length * 2);
+      nl.set(cpLine);
+      const nb = new Float64Array(cpByte.length * 2);
+      nb.set(cpByte);
+      cpLine = nl;
+      cpByte = nb;
+    }
+    cpLine[cpCount] = line;
+    cpByte[cpCount] = byte;
+    cpCount++;
+  }
+
   function stopIndexing() {
-    if (indexTask) indexTask.stop();
-    indexTask = null;
-    if (resolveIndexPromise) resolveIndexPromise(false);
-    resolveIndexPromise = null;
+    ranges.forEach(r => { if (r.task) r.task.stop(); });
+    ranges = [];
   }
 
-  async function loadFile(file) {
-    if (!file) return;
+  function indexWorkerCount(size) {
+    let k = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    const q = new URLSearchParams(location.search).get('indexWorkers');
+    if (q && +q >= 1) k = Math.min(8, Math.floor(+q));
+    return Math.max(1, Math.min(k, Math.ceil(size / MIN_RANGE_BYTES)));
+  }
 
+  function startIndexing(file) {
     stopIndexing();
-    stopSearch(true);
-    searchSeq++;
-
-    currentFile = file;
-    totalLines = 0;
+    frontier = 0;
+    frontierBase = 0;
+    coveredByte = 0;
+    coveredLines = 0;
     indexComplete = false;
+    totalLines = 0;
     avgLineBytes = 200;
-    highlightTargetLine = null;
-    activeRegex = null;
-    sparseOffsets = new Float64Array(1024);
-    sparseCount = 0;
-    pushSparseOffset(0);
+    avgFromIndex = false;
+    cpLine = new Float64Array(1024);
+    cpByte = new Float64Array(1024);
+    cpCount = 0;
+    pushCp(1, 0);
+    indexStartedAt = performance.now();
+    indexElapsedMs = 0;
 
-    el.dropZone.classList.add('hidden');
-    el.searchPane.classList.remove('open');
-    el.windowPill.classList.add('visible');
-    el.searchBtn.disabled = false;
-    el.topBtn.disabled = false;
-    el.bottomBtn.disabled = true;
-    el.lineJumpInput.disabled = false;
-    el.lineJumpBtn.disabled = false;
-    el.scrubSlider.disabled = true;
-
-    updateFileMeta();
-
-    // 백그라운드 희소 줄 인덱싱 시작 (Worker)
-    indexPromise = new Promise((resolve) => { resolveIndexPromise = resolve; });
-    const myFile = file;
-    let lastUiUpdate = 0;
-    indexTask = runTask(
-      { type: 'index', file, step: SPARSE_STEP, chunkBytes: READ_CHUNK_BYTES },
-      (d) => {
-        if (currentFile !== myFile) return;
-        if (d.type === 'progress' || d.type === 'done') {
-          for (let i = 0; i < d.offsets.length; i++) pushSparseOffset(d.offsets[i]);
-          totalLines = d.lines;
-          if (d.lines > 0) avgLineBytes = Math.max(16, d.bytes / d.lines);
-        }
-        if (d.type === 'progress') {
-          const now = performance.now();
-          if (now - lastUiUpdate > 120) {
-            const pct = Math.min(100, (d.bytes / file.size) * 100);
-            el.progressBar.style.width = pct.toFixed(1) + '%';
-            el.statusMsg.textContent = `인덱싱 중... ${pct.toFixed(1)}% (${d.lines.toLocaleString()}줄 스캔됨)`;
-            if (totalLines > 0) el.scrubSlider.disabled = false;
-            updateFileMeta();
-            updateNavUI();
-            lastUiUpdate = now;
-          }
-        } else if (d.type === 'done') {
-          indexComplete = true;
-          indexTask = null;
-          el.progressBar.style.width = '0%';
-          el.bottomBtn.disabled = false;
-          el.scrubSlider.disabled = false;
-          el.statusMsg.textContent = `인덱싱 완료 · 총 ${totalLines.toLocaleString()}줄`;
-          updateFileMeta();
-          updateNavUI();
-          if (resolveIndexPromise) resolveIndexPromise(true);
-          resolveIndexPromise = null;
-        } else if (d.type === 'error') {
-          indexTask = null;
-          el.statusMsg.textContent = `인덱싱 오류: ${d.message}`;
-          if (resolveIndexPromise) resolveIndexPromise(false);
-          resolveIndexPromise = null;
-        }
-      }
-    );
-
-    // 초기 1,000줄 즉시 로드
-    await resetWindowAt(1, CHUNK_LINES * 2, null);
+    const k = indexWorkerCount(file.size);
+    const step = Math.ceil(file.size / k) || 0;
+    for (let i = 0; i < k; i++) {
+      const start = Math.min(file.size, i * step);
+      const end = i === k - 1 ? file.size : Math.min(file.size, (i + 1) * step);
+      ranges.push({ start, end, processed: 0, newlines: 0, done: false, pending: [], lastByte: 10, task: null });
+    }
+    ranges.forEach((r, i) => {
+      r.task = runTask(
+        { type: 'index', file, start: r.start, end: r.end, step: SPARSE_STEP, chunkBytes: READ_CHUNK_BYTES, depth: READ_DEPTH },
+        (d) => onIndexMessage(file, i, d)
+      );
+    });
   }
 
-  // === Low-level Byte Slice Reader ===
-  // 체크포인트부터 필요한 만큼만 읽고, 건너뛸 줄은 바이트 indexOf로 넘긴 뒤 "필요한 구간만" 디코딩
-  async function readLines(startLine1Based, count) {
-    if (!currentFile || count <= 0) return [];
+  function onIndexMessage(file, i, d) {
+    if (file !== currentFile || !ranges[i]) return;
+    const r = ranges[i];
+    if (d.type === 'error') {
+      el.statusMsg.textContent = `인덱싱 오류: ${d.message}`;
+      return;
+    }
+    r.processed = d.bytes;
+    r.newlines = d.newlines;
+    r.lastByte = d.lastByte;
+    for (let j = 0; j < d.cps.length; j++) r.pending.push(d.cps[j]);
+    if (d.type === 'done') {
+      r.done = true;
+      r.task = null;
+    }
+    advanceFrontier();
+
+    let bytes = 0;
+    let nls = 0;
+    ranges.forEach(x => { bytes += x.processed; nls += x.newlines; });
+    if (nls > 0) {
+      avgLineBytes = Math.max(16, bytes / nls);
+      avgFromIndex = true;
+    }
+
+    const now = performance.now();
+    if (indexComplete || now - lastIndexUi > 150) {
+      lastIndexUi = now;
+      updateIndexUI(bytes);
+      upgradeWindowLines();
+    }
+  }
+
+  // 앞 구간들이 끝나는 대로 누적 줄 수를 확정하고 체크포인트를 전역 줄 번호로 변환
+  function advanceFrontier() {
+    while (frontier < ranges.length) {
+      const r = ranges[frontier];
+      const p = r.pending;
+      for (let j = 0; j < p.length; j += 2) pushCp(frontierBase + p[j] + 1, p[j + 1]);
+      r.pending = [];
+      if (!r.done) {
+        coveredByte = r.start + r.processed;
+        coveredLines = frontierBase + r.newlines;
+        return;
+      }
+      frontierBase += r.newlines;
+      frontier++;
+      coveredByte = r.end;
+      coveredLines = frontierBase;
+    }
+    if (!indexComplete) {
+      indexComplete = true;
+      const last = ranges[ranges.length - 1];
+      totalLines = frontierBase + (currentFile.size > 0 && last && last.lastByte !== 10 ? 1 : 0);
+      indexElapsedMs = performance.now() - indexStartedAt;
+    }
+  }
+
+  function estimatedTotalLines() {
+    if (indexComplete) return totalLines;
+    return Math.max(coveredLines, Math.round(coveredLines + (currentFile.size - coveredByte) / avgLineBytes));
+  }
+
+  function estimateLineAtByte(byte) {
+    return Math.max(1, Math.round(coveredLines + 1 + (byte - coveredByte) / avgLineBytes));
+  }
+
+  function findCpByByte(b) {
+    let lo = 0;
+    let hi = cpCount - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (cpByte[mid] <= b) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function findCpByLine(line) {
+    let lo = 0;
+    let hi = cpCount - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (cpLine[mid] <= line) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  async function readBytes(start, end) {
+    return new Uint8Array(await currentFile.slice(start, end).arrayBuffer());
+  }
+
+  // 정확한 줄 번호 (b <= coveredByte 일 때만): 가장 가까운 체크포인트에서 줄바꿈 수만 셈
+  async function lineAtByte(b) {
+    const k = findCpByByte(b);
+    let line = cpLine[k];
+    const p = cpByte[k];
+    if (p >= b) return line;
+    const bytes = await readBytes(p, b);
+    let i = bytes.indexOf(10);
+    while (i !== -1) { line++; i = bytes.indexOf(10, i + 1); }
+    return line;
+  }
+
+  // 정확한 줄 시작 바이트 (line <= coveredLines + 1 일 때만)
+  async function byteOfLine(line) {
+    const k = findCpByLine(line);
+    let skip = line - cpLine[k];
+    let p = cpByte[k];
+    let size = Math.max(64 * 1024, Math.ceil(skip * avgLineBytes * 1.3) + 4096);
+    while (skip > 0) {
+      const end = Math.min(currentFile.size, p + size);
+      const bytes = await readBytes(p, end);
+      let q = 0;
+      while (skip > 0) {
+        const n = bytes.indexOf(10, q);
+        if (n === -1) break;
+        q = n + 1;
+        skip--;
+      }
+      p += q;
+      if (end >= currentFile.size) break;
+      size *= 2;
+    }
+    return p;
+  }
+
+  function updateIndexUI(bytesDone) {
     const file = currentFile;
-    const startZero = Math.max(0, startLine1Based - 1);
-    const cpIndex = Math.min(sparseCount - 1, Math.floor(startZero / SPARSE_STEP));
-    const cpByte = sparseOffsets[cpIndex];
-    const skip = startZero - cpIndex * SPARSE_STEP;
+    if (!file) return;
+    if (indexComplete) {
+      el.progressBar.style.width = '0%';
+    } else {
+      const pct = file.size ? Math.min(100, (bytesDone / file.size) * 100) : 100;
+      el.progressBar.style.width = pct.toFixed(1) + '%';
+    }
+    updateFileMeta(bytesDone);
+    updateNavUI();
+  }
 
-    let size = Math.max(64 * 1024, Math.ceil((skip + count) * avgLineBytes * 1.3) + 4096);
-    while (true) {
-      const end = Math.min(file.size, cpByte + size);
-      const bytes = new Uint8Array(await file.slice(cpByte, end).arrayBuffer());
-      if (file !== currentFile) return [];
-      const atEnd = end >= file.size;
-
-      let p = 0;
-      let ok = true;
-      for (let k = 0; k < skip; k++) {
+  // =====================================================================
+  // 바이트 기준 줄 읽기
+  // =====================================================================
+  // bytes[s, e)를 디코딩해 줄 배열과, BLOCK_LINES 줄마다의 시작 바이트를 돌려줌
+  function decodeRegion(bytes, base, s, e) {
+    if (e <= s) return { lines: [], starts: [], startByte: base + s, endByte: base + s };
+    const text = new TextDecoder(encoding).decode(bytes.subarray(s, e));
+    const lines = text.split('\n');
+    if (bytes[e - 1] === 10) lines.pop();
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.charCodeAt(l.length - 1) === 13) lines[i] = l.slice(0, -1);
+    }
+    const starts = [base + s];
+    if (lines.length > BLOCK_LINES) {
+      let p = s;
+      let n = 0;
+      while (true) {
         const q = bytes.indexOf(10, p);
-        if (q === -1) { ok = false; break; }
+        if (q === -1 || q >= e) break;
         p = q + 1;
+        n++;
+        if (n % BLOCK_LINES === 0 && n < lines.length) starts.push(base + p);
       }
-      if (!ok) {
-        if (atEnd) return [];
-        size *= 2;
-        continue;
-      }
+    }
+    return { lines, starts, startByte: base + s, endByte: base + e };
+  }
 
-      const s = p;
+  function emptyRegion(byte) {
+    return { lines: [], starts: [], startByte: byte, endByte: byte };
+  }
+
+  // start(줄 시작 바이트)부터 count줄
+  async function readLinesFromByte(start, count) {
+    const file = currentFile;
+    if (!file || count <= 0 || start >= file.size) return emptyRegion(Math.min(start, file ? file.size : 0));
+    let size = Math.max(64 * 1024, Math.ceil(count * avgLineBytes * 1.3) + 4096);
+    while (true) {
+      const end = Math.min(file.size, start + size);
+      const bytes = await readBytes(start, end);
+      if (file !== currentFile) return emptyRegion(start);
+      const atEnd = end >= file.size;
+      let p = 0;
       let got = 0;
       while (got < count) {
         const q = bytes.indexOf(10, p);
@@ -824,31 +1127,65 @@ function scanWorkerMain(scope) {
       let e = p;
       if (got < count) {
         if (!atEnd) { size *= 2; continue; }
-        if (p < bytes.length) { e = bytes.length; got++; }
+        if (p < bytes.length) e = bytes.length;
       }
-      if (got === 0) return [];
-
-      const text = new TextDecoder(encoding).decode(bytes.subarray(s, e));
-      const lines = text.split('\n');
-      if (e === p && lines.length && lines[lines.length - 1] === '') lines.pop();
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (l.charCodeAt(l.length - 1) === 13) lines[i] = l.slice(0, -1);
-      }
-      return lines;
+      return decodeRegion(bytes, start, 0, e);
     }
   }
 
-  async function readLineAtByte(byteOffset) {
+  // end(줄 시작 바이트 또는 파일 끝) 바로 앞의 count줄
+  async function readLinesBeforeByte(end, count) {
     const file = currentFile;
-    const endByte = Math.min(file.size, byteOffset + 4096);
-    const bytes = new Uint8Array(await file.slice(byteOffset, endByte).arrayBuffer());
+    if (!file || count <= 0 || end <= 0) return emptyRegion(Math.max(0, end));
+    let size = Math.max(64 * 1024, Math.ceil(count * avgLineBytes * 1.3) + 4096);
+    while (true) {
+      const sliceStart = Math.max(0, end - size);
+      const bytes = await readBytes(sliceStart, end);
+      if (file !== currentFile) return emptyRegion(end);
+      const len = bytes.length;
+      let k = bytes[len - 1] === 10 ? len - 1 : len;
+      let got = 0;
+      while (got < count) {
+        const j = k > 0 ? bytes.lastIndexOf(10, k - 1) : -1;
+        if (j === -1) break;
+        k = j;
+        got++;
+      }
+      let startIdx;
+      if (got >= count) startIdx = k + 1;
+      else if (sliceStart === 0) startIdx = 0;
+      else { size *= 2; continue; }
+      return decodeRegion(bytes, sliceStart, startIdx, len);
+    }
+  }
+
+  // 임의 바이트 → 그 바이트를 포함하는 줄의 시작
+  async function alignToLineStart(b) {
+    const size = currentFile.size;
+    if (b <= 0) return 0;
+    if (b >= size) return size;
+    const s = Math.max(0, b - 65536);
+    const back = await readBytes(s, b);
+    const j = back.lastIndexOf(10);
+    if (j !== -1) return s + j + 1;
+    if (s === 0) return 0;
+    // 64KB보다 긴 줄: 다음 줄 시작으로
+    const fwd = await readBytes(b, Math.min(size, b + 65536));
+    const q = fwd.indexOf(10);
+    return q === -1 ? b : b + q + 1;
+  }
+
+  async function readLineAtByte(byteOffset) {
+    const endByte = Math.min(currentFile.size, byteOffset + 4096);
+    const bytes = await readBytes(byteOffset, endByte);
     const nl = bytes.indexOf(10);
     const slice = nl === -1 ? bytes : bytes.subarray(0, nl);
     return new TextDecoder(encoding).decode(slice).replace(/\r$/, '');
   }
 
-  // === Row Builders ===
+  // =====================================================================
+  // Row Builders
+  // =====================================================================
   function parseDelimitedLine(line, delimiter) {
     if (delimiter === '\t') return line.split('\t');
     const result = [];
@@ -879,7 +1216,7 @@ function scanWorkerMain(scope) {
     row.className = highlightTargetLine === lineNo ? 'ln target-line' : 'ln';
     const no = document.createElement('span');
     no.className = 'no';
-    no.textContent = lineNo.toLocaleString();
+    no.textContent = fmtLine(lineNo);
     const tx = document.createElement('span');
     tx.className = 'tx';
     const tooLong = !showFull && text.length > MAX_DISPLAY_CHARS;
@@ -900,10 +1237,9 @@ function scanWorkerMain(scope) {
   }
 
   function applyGridColumns() {
-    const cols = ['70px'];
+    const cols = ['86px'];
     for (let c = 0; c < gridColChars.length; c++) cols.push(colWidthPx(gridColChars[c]) + 'px');
     viewBody.style.setProperty('--cols', cols.join(' '));
-    // 헤더 셀 수 맞추기
     while (gridHeadRow.children.length - 1 < gridColChars.length) {
       const h = document.createElement('div');
       h.textContent = `Col ${gridHeadRow.children.length}`;
@@ -915,7 +1251,7 @@ function scanWorkerMain(scope) {
     const delimiter = el.viewModeSelect.value === 'csv' ? ',' : '\t';
     let widened = false;
     for (let r = 0; r < block.lines.length; r++) {
-      const lineNo = block.start + r;
+      const lineNo = block.startLine + r;
       let cells = parseDelimitedLine(block.lines[r], delimiter);
       if (cells.length > MAX_GRID_COLS) {
         cells = cells.slice(0, MAX_GRID_COLS - 1).concat(cells.slice(MAX_GRID_COLS - 1).join(delimiter));
@@ -923,7 +1259,7 @@ function scanWorkerMain(scope) {
       const row = document.createElement('div');
       row.className = highlightTargetLine === lineNo ? 'gr target-line' : 'gr';
       const no = document.createElement('div');
-      no.textContent = lineNo.toLocaleString();
+      no.textContent = fmtLine(lineNo);
       row.appendChild(no);
       for (let c = 0; c < cells.length; c++) {
         let v = cells[c];
@@ -940,14 +1276,29 @@ function scanWorkerMain(scope) {
     if (widened) applyGridColumns();
   }
 
-  // === Block 렌더링 (화면 근처만 실제 DOM) ===
-  function makeBlock(start, lines) {
+  // =====================================================================
+  // Block 렌더링 (화면 근처만 실제 DOM)
+  // =====================================================================
+  function makeBlock(startLine, startByte, endByte, lines) {
     const blockEl = document.createElement('div');
     blockEl.className = 'blk';
     blockEl.style.height = (lines.length * rowPxEstimate).toFixed(1) + 'px';
-    const block = { start, lines, el: blockEl, hydrated: false };
+    let chars = 0;
+    for (let i = 0; i < lines.length; i++) chars += lines[i].length;
+    const block = { startLine, startByte, endByte, lines, chars, el: blockEl, hydrated: false };
     blockEl._blk = block;
     return block;
+  }
+
+  function regionToBlocks(region, startLine) {
+    const out = [];
+    const { lines, starts } = region;
+    for (let i = 0, k = 0; i < lines.length; i += BLOCK_LINES, k++) {
+      const sb = starts[k];
+      const eb = k + 1 < starts.length ? starts[k + 1] : region.endByte;
+      out.push(makeBlock(startLine + i, sb, eb, lines.slice(i, i + BLOCK_LINES)));
+    }
+    return out;
   }
 
   function hydrate(block) {
@@ -957,7 +1308,7 @@ function scanWorkerMain(scope) {
       buildGridRows(block, frag);
     } else {
       for (let i = 0; i < block.lines.length; i++) {
-        frag.appendChild(buildTextRow(block.start + i, block.lines[i], false));
+        frag.appendChild(buildTextRow(block.startLine + i, block.lines[i], false));
       }
     }
     block.el.style.height = '';
@@ -985,7 +1336,7 @@ function scanWorkerMain(scope) {
     if (wasAbove && newH !== oldH) sc.scrollTop = prevTop + (newH - oldH);
   }
 
-  // 현재 스크롤 위치 기준으로 보이는 블록(±1화면)은 그리고, 멀리 있는 블록(±3화면 밖)은 비움
+  // 보이는 블록(±1화면)은 그리고, 멀리 있는 블록(±3화면 밖)은 비움
   function syncBlocks() {
     const sc = el.viewerScroll;
     for (let i = 0; i < blocks.length; i++) {
@@ -1003,33 +1354,89 @@ function scanWorkerMain(scope) {
     updateWindowPill();
   }
 
-  function findBlockForLine(lineNo) {
-    for (let i = 0; i < blocks.length; i++) {
-      const b = blocks[i];
-      if (lineNo >= b.start && lineNo < b.start + b.lines.length) return b;
-    }
-    return null;
-  }
-
-  function appendLinesAsBlocks(startLine, lines, prepend) {
-    const newBlocks = [];
-    for (let i = 0; i < lines.length; i += BLOCK_LINES) {
-      newBlocks.push(makeBlock(startLine + i, lines.slice(i, i + BLOCK_LINES)));
-    }
+  function insertBlocks(newBlocks, prepend) {
+    if (!newBlocks.length) return;
     const frag = document.createDocumentFragment();
     newBlocks.forEach(b => frag.appendChild(b.el));
     if (prepend) {
       viewBody.insertBefore(frag, blocks.length ? blocks[0].el : null);
       blocks = newBlocks.concat(blocks);
-      windowStartLine = startLine;
     } else {
       viewBody.appendChild(frag);
       blocks = blocks.concat(newBlocks);
     }
-    windowLineCount += lines.length;
+    newBlocks.forEach(b => { windowLineCount += b.lines.length; });
   }
 
-  // 스크롤 위치 보정용 앵커: 현재 화면 상단에 걸친 블록
+  // 창 전체의 줄 번호를 delta만큼 이동 (추정 → 확정 전환 시)
+  function shiftLines(delta, exactNow) {
+    lineExact = exactNow;
+    for (let i = 0; i < blocks.length; i++) blocks[i].startLine += delta;
+    if (highlightTargetLine != null) highlightTargetLine += delta;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!b.hydrated) continue;
+      const rows = b.el.children;
+      for (let r = 0; r < rows.length; r++) rows[r].firstChild.textContent = fmtLine(b.startLine + r);
+    }
+    updateWindowPill();
+    updateNavUI();
+  }
+
+  // 인덱싱이 창 위치까지 닿으면 추정 줄 번호를 정확한 값으로 교체 (텍스트는 다시 읽지 않음)
+  async function upgradeWindowLines() {
+    if (lineExact || upgradingLines || !blocks.length) return;
+    const b0 = blocks[0];
+    if (b0.startByte > coveredByte) return;
+    upgradingLines = true;
+    try {
+      const seq = viewSeq;
+      const exact = await lineAtByte(b0.startByte);
+      if (seq !== viewSeq || !b0.el.isConnected || lineExact) return;
+      shiftLines(exact - b0.startLine, true);
+    } finally {
+      upgradingLines = false;
+    }
+  }
+
+  // 화면 맨 위에 걸친 행: { block, idx, px }
+  function getTopRowInfo() {
+    const top = el.viewerScroll.scrollTop;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      const bt = b.el.offsetTop;
+      const bh = b.el.offsetHeight;
+      if (top < bt + bh || i === blocks.length - 1) {
+        if (b.hydrated) {
+          const rows = b.el.children;
+          let lo = 0;
+          let hi = rows.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            if (rows[mid].offsetTop <= top) lo = mid; else hi = mid - 1;
+          }
+          const row = rows[lo];
+          return { block: b, idx: lo, px: row ? top - row.offsetTop : 0, frac: bh ? Math.min(1, Math.max(0, (top - bt) / bh)) : 0 };
+        }
+        const frac = bh ? Math.min(1, Math.max(0, (top - bt) / bh)) : 0;
+        return { block: b, idx: Math.min(b.lines.length - 1, Math.floor(frac * b.lines.length)), px: 0, frac };
+      }
+    }
+    return null;
+  }
+
+  function getApproxVisibleLine() {
+    const info = getTopRowInfo();
+    return info ? info.block.startLine + info.idx : 1;
+  }
+
+  function getVisibleByte() {
+    const info = getTopRowInfo();
+    if (!info) return 0;
+    const b = info.block;
+    return b.startByte + info.frac * (b.endByte - b.startByte);
+  }
+
   function getScrollAnchor() {
     const top = el.viewerScroll.scrollTop;
     for (let i = 0; i < blocks.length; i++) {
@@ -1045,25 +1452,59 @@ function scanWorkerMain(scope) {
     }
   }
 
-  // === Full Window Reset ===
-  async function resetWindowAt(startLine, count, focusLine) {
+  // =====================================================================
+  // 창 열기 (모든 이동의 공통 진입점)
+  // o: { byte, align, before, after, line, lineExact, focus: 'center'|'top'|null, focusOffset, topPx, highlight: true|false|'keep' }
+  //  - line: byte에서 시작하는 줄의 번호 (lineExact=false면 추정값)
+  // =====================================================================
+  async function openWindow(o) {
     if (!currentFile) return;
     const seq = ++viewSeq;
     isFetchingChunk = true;
     try {
-      const safeStart = Math.max(1, startLine);
-      const lines = await readLines(safeStart, count);
+      let byte = Math.max(0, Math.min(currentFile.size, o.byte || 0));
+      if (o.align) byte = await alignToLineStart(byte);
+      if (seq !== viewSeq) return;
+      const nBefore = o.before == null ? CHUNK_LINES : o.before;
+      const nAfter = o.after == null ? CHUNK_LINES * 2 : o.after;
+      const [bef, aft] = await Promise.all([
+        nBefore ? readLinesBeforeByte(byte, nBefore) : Promise.resolve(emptyRegion(byte)),
+        nAfter ? readLinesFromByte(byte, nAfter) : Promise.resolve(emptyRegion(byte)),
+      ]);
       if (seq !== viewSeq) return;
 
-      blocks = [];
-      windowStartLine = safeStart;
-      windowLineCount = 0;
-      atEof = false;
-      gridColChars = [];
+      // 인덱싱 결과가 아직 없으면, 방금 읽은 줄들로 평균 줄 길이를 잡아 추정 정확도를 높임
+      const sampleLines = bef.lines.length + aft.lines.length;
+      if (!avgFromIndex && sampleLines > 0) {
+        avgLineBytes = Math.max(16, (aft.endByte - bef.startByte) / sampleLines);
+      }
 
+      // 창 첫 줄의 번호 결정: 파일 시작 > 확정 번호 > 인덱스로 계산 > 추정
+      const firstByte = bef.lines.length ? bef.startByte : byte;
+      let firstLine;
+      let exact;
+      if (firstByte === 0) { firstLine = 1; exact = true; }
+      else if (o.line != null && o.lineExact) { firstLine = o.line - bef.lines.length; exact = true; }
+      else if (firstByte <= coveredByte) {
+        firstLine = await lineAtByte(firstByte);
+        if (seq !== viewSeq) return;
+        exact = true;
+      } else if (o.line != null) { firstLine = Math.max(2, o.line - bef.lines.length); exact = false; }
+      else { firstLine = estimateLineAtByte(firstByte); exact = false; }
+
+      lineExact = exact;
+      const totalNew = bef.lines.length + aft.lines.length;
+      let focusIdx = bef.lines.length + (o.focusOffset || 0);
+      focusIdx = Math.max(0, Math.min(totalNew - 1, focusIdx));
+      if (o.highlight === true) highlightTargetLine = totalNew ? firstLine + focusIdx : null;
+      else if (o.highlight !== 'keep') highlightTargetLine = null;
+
+      blocks = [];
+      windowLineCount = 0;
+      gridColChars = [];
       el.viewerScroll.textContent = '';
+      viewBody = document.createElement('div');
       if (isGridMode()) {
-        viewBody = document.createElement('div');
         viewBody.className = 'grid-body';
         gridHeadRow = document.createElement('div');
         gridHeadRow.className = 'gr gh';
@@ -1074,49 +1515,61 @@ function scanWorkerMain(scope) {
         applyGridColumns();
         rowPxEstimate = 25;
       } else {
-        viewBody = document.createElement('div');
         viewBody.className = wordWrap ? 'log-body' : 'log-body nowrap';
         gridHeadRow = null;
       }
       el.viewerScroll.appendChild(viewBody);
-      appendLinesAsBlocks(windowStartLine, lines, false);
+      insertBlocks(regionToBlocks(bef, firstLine).concat(regionToBlocks(aft, firstLine + bef.lines.length)), false);
 
-      const focusBlock = focusLine ? findBlockForLine(focusLine) : null;
+      const sc = el.viewerScroll;
+      const focusLine = firstLine + focusIdx;
+      const focusBlock = o.focus ? blocks.find(b => focusLine >= b.startLine && focusLine < b.startLine + b.lines.length) : null;
       if (focusBlock) {
         hydrate(focusBlock);
-        const row = focusBlock.el.children[focusLine - focusBlock.start];
+        const row = focusBlock.el.children[focusLine - focusBlock.startLine];
         if (row) {
-          const sc = el.viewerScroll;
           // .viewer-scroll이 position:relative라 row.offsetTop은 스크롤 컨텐츠 기준 좌표
-          sc.scrollTop = Math.max(0, row.offsetTop - sc.clientHeight / 2 + row.offsetHeight / 2);
+          sc.scrollTop = o.focus === 'top'
+            ? Math.max(0, row.offsetTop + (o.topPx || 0))
+            : Math.max(0, row.offsetTop - sc.clientHeight / 2 + row.offsetHeight / 2);
         }
       } else {
-        el.viewerScroll.scrollTop = 0;
+        sc.scrollTop = 0;
       }
 
       syncBlocks();
-      updateWindowPill();
       updateNavUI();
     } finally {
-      if (seq === viewSeq) isFetchingChunk = false;
+      if (seq === viewSeq) {
+        isFetchingChunk = false;
+        upgradeWindowLines();
+      }
     }
   }
 
-  // === Bidirectional Sliding Window Fetchers ===
+  // 현재 화면 위치를 유지한 채 다시 그림 (인코딩/뷰 모드/줄바꿈/하이라이트 변경)
+  function rerenderKeepPosition() {
+    const info = getTopRowInfo();
+    if (!info) return openWindow({ byte: 0, before: 0, after: CHUNK_LINES * 2 });
+    const b = info.block;
+    return openWindow({
+      byte: b.startByte, line: b.startLine, lineExact,
+      focus: 'top', focusOffset: info.idx, topPx: info.px, highlight: 'keep',
+    });
+  }
+
+  // === Bidirectional Sliding Window Fetchers (바이트 기준이라 인덱스 불필요) ===
   async function loadMoreDown() {
-    if (isFetchingChunk || !currentFile || atEof) return;
-    const nextStartLine = windowStartLine + windowLineCount;
-    if (indexComplete && nextStartLine > totalLines) { atEof = true; return; }
+    if (isFetchingChunk || !currentFile || !blocks.length) return;
+    const last = blocks[blocks.length - 1];
+    if (last.endByte >= currentFile.size) return;
 
     const seq = viewSeq;
     isFetchingChunk = true;
     try {
-      const newLines = await readLines(nextStartLine, CHUNK_LINES);
-      if (seq !== viewSeq) return;
-      if (newLines.length < CHUNK_LINES) atEof = true;
-      if (newLines.length === 0) return;
-
-      appendLinesAsBlocks(nextStartLine, newLines, false);
+      const region = await readLinesFromByte(last.endByte, CHUNK_LINES);
+      if (seq !== viewSeq || !region.lines.length) return;
+      insertBlocks(regionToBlocks(region, last.startLine + last.lines.length), false);
 
       if (windowLineCount > MAX_WINDOW_LINES) {
         const anchor = getScrollAnchor();
@@ -1124,11 +1577,9 @@ function scanWorkerMain(scope) {
           const b = blocks.shift();
           b.el.remove();
           windowLineCount -= b.lines.length;
-          windowStartLine += b.lines.length;
         }
         restoreAnchor(anchor);
       }
-
       syncBlocks();
       updateNavUI();
     } finally {
@@ -1140,27 +1591,34 @@ function scanWorkerMain(scope) {
   }
 
   async function loadMoreUp() {
-    if (isFetchingChunk || !currentFile || windowStartLine <= 1) return;
+    if (isFetchingChunk || !currentFile || !blocks.length) return;
+    const first = blocks[0];
+    if (first.startByte <= 0) return;
 
     const seq = viewSeq;
     isFetchingChunk = true;
     try {
-      const fetchStart = Math.max(1, windowStartLine - CHUNK_LINES);
-      const fetchCount = windowStartLine - fetchStart;
-      const prevLines = await readLines(fetchStart, fetchCount);
-      if (seq !== viewSeq || prevLines.length === 0) return;
+      const region = await readLinesBeforeByte(first.startByte, CHUNK_LINES);
+      if (seq !== viewSeq || !region.lines.length) return;
+
+      let newStart = first.startLine - region.lines.length;
+      if (region.startByte === 0 && (!lineExact || newStart !== 1)) {
+        // 파일 맨 앞에 닿음 → 줄 번호 확정
+        shiftLines(1 - newStart, true);
+        newStart = 1;
+      } else if (!lineExact && newStart < 2) {
+        shiftLines(2 - newStart, false);
+        newStart = 2;
+      }
 
       const anchor = getScrollAnchor();
-      appendLinesAsBlocks(fetchStart, prevLines, true);
-
+      insertBlocks(regionToBlocks(region, newStart), true);
       while (blocks.length && windowLineCount - blocks[blocks.length - 1].lines.length >= MAX_WINDOW_LINES) {
         const b = blocks.pop();
         b.el.remove();
         windowLineCount -= b.lines.length;
-        atEof = false;
       }
       restoreAnchor(anchor);
-
       syncBlocks();
       updateNavUI();
     } finally {
@@ -1176,9 +1634,9 @@ function scanWorkerMain(scope) {
     if (!currentFile || !viewBody || isFetchingChunk) return;
     const { scrollTop, scrollHeight, clientHeight } = el.viewerScroll;
     const triggerPx = clientHeight * 2;
-    if (scrollHeight - scrollTop - clientHeight <= triggerPx) {
+    if (scrollHeight - scrollTop - clientHeight <= triggerPx && blocks.length && blocks[blocks.length - 1].endByte < currentFile.size) {
       loadMoreDown();
-    } else if (scrollTop <= triggerPx && windowStartLine > 1) {
+    } else if (scrollTop <= triggerPx && blocks.length && blocks[0].startByte > 0) {
       loadMoreUp();
     }
   }
@@ -1204,7 +1662,7 @@ function scanWorkerMain(scope) {
     resizeTimer = setTimeout(() => { if (viewBody) syncBlocks(); renderSearchViewport(true); }, 150);
   });
 
-  // 긴 줄 '전체 보기' 클릭, CSV 셀 툴팁(마우스 올릴 때만 title 설정)
+  // 긴 줄 '전체 보기' 클릭
   el.viewerScroll.addEventListener('click', (e) => {
     const more = e.target.closest && e.target.closest('.more-btn');
     if (!more) return;
@@ -1213,9 +1671,10 @@ function scanWorkerMain(scope) {
     if (!block) return;
     const idx = Array.prototype.indexOf.call(block.el.children, row);
     if (idx < 0) return;
-    block.el.replaceChild(buildTextRow(block.start + idx, block.lines[idx], true), row);
+    block.el.replaceChild(buildTextRow(block.startLine + idx, block.lines[idx], true), row);
   });
 
+  // CSV 셀 툴팁: 마우스 올릴 때만 title 설정
   el.viewerScroll.addEventListener('mouseover', (e) => {
     const t = e.target;
     if (t.parentElement && t.parentElement.classList.contains('gr') && !t.title && t.textContent) {
@@ -1223,33 +1682,45 @@ function scanWorkerMain(scope) {
     }
   });
 
-  // === Jump Helper ===
+  // =====================================================================
+  // 이동: 줄 번호 / 맨 위 / 맨 아래 / 슬라이더
+  // =====================================================================
   async function jumpToLine(lineNo) {
     if (!currentFile || !(lineNo >= 1)) return;
-    if (totalLines > 0 && lineNo > totalLines) {
-      if (!indexComplete) el.statusMsg.textContent = `아직 ${totalLines.toLocaleString()}줄까지만 인덱싱됨 → 그 위치로 이동`;
-      lineNo = totalLines;
-    }
+    lineNo = Math.floor(lineNo);
+    if (indexComplete && lineNo > totalLines) lineNo = Math.max(1, totalLines);
 
-    highlightTargetLine = lineNo;
-    const start = Math.max(1, lineNo - CHUNK_LINES);
-    await resetWindowAt(start, CHUNK_LINES * 3, lineNo);
+    if (lineNo <= coveredLines + 1) {
+      const b = await byteOfLine(lineNo);
+      await openWindow({ byte: b, line: lineNo, lineExact: true, focus: 'center', highlight: true });
+    } else {
+      // 아직 인덱싱이 안 닿은 구간: 평균 줄 길이로 추정한 위치로 이동
+      const est = Math.min(currentFile.size, coveredByte + (lineNo - coveredLines - 1) * avgLineBytes);
+      await openWindow({ byte: est, align: true, line: lineNo, lineExact: false, focus: 'center', highlight: true });
+      el.statusMsg.textContent = `인덱싱 전 구간이라 대략적인 위치로 이동 (≈${lineNo.toLocaleString()}줄, 인덱싱이 닿으면 번호 확정)`;
+    }
   }
 
-  // === Scrub Slider Real-Time Line & Text Preview Tooltip ===
-  function positionScrubTooltip() {
-    const min = Number(el.scrubSlider.min) || 1;
-    const max = Number(el.scrubSlider.max) || 1;
-    const val = Number(el.scrubSlider.value) || 1;
-    const ratio = max > min ? (val - min) / (max - min) : 0;
+  function goTop() {
+    return openWindow({ byte: 0, before: 0, after: CHUNK_LINES * 2, focus: null, highlight: false });
+  }
 
+  function goBottom() {
+    if (!currentFile) return;
+    return openWindow({
+      byte: currentFile.size, before: CHUNK_LINES * 2, after: 0,
+      line: indexComplete ? totalLines + 1 : null, lineExact: indexComplete,
+      focus: 'center', focusOffset: -1, highlight: false,
+    });
+  }
+
+  // 슬라이더: 파일 바이트 비율 기반 (인덱싱 전에도 어디든 이동 가능)
+  function positionScrubTooltip() {
+    const ratio = Number(el.scrubSlider.value) / SLIDER_MAX;
     const sliderRect = el.scrubSlider.getBoundingClientRect();
     const thumbHalf = 8;
     const rawCenterPx = thumbHalf + ratio * Math.max(0, sliderRect.width - thumbHalf * 2);
-
     el.scrubTooltip.style.left = `${rawCenterPx}px`;
-
-    // 화면 왼쪽 밖으로 툴팁이 잘리지 않도록 보정
     const tooltipRect = el.scrubTooltip.getBoundingClientRect();
     if (tooltipRect.left < 8) {
       el.scrubTooltip.style.left = `${rawCenterPx + (8 - tooltipRect.left)}px`;
@@ -1257,14 +1728,16 @@ function scanWorkerMain(scope) {
   }
 
   el.scrubSlider.addEventListener('input', () => {
-    if (!currentFile || totalLines <= 0) return;
+    if (!currentFile) return;
     isScrubbing = true;
-
-    const targetLine = Number(el.scrubSlider.value);
-    const pct = ((targetLine / totalLines) * 100).toFixed(1);
+    const ratio = Number(el.scrubSlider.value) / SLIDER_MAX;
+    const byte = Math.floor(ratio * currentFile.size);
+    const pct = (ratio * 100).toFixed(1);
 
     el.scrubTooltip.classList.add('visible');
-    el.scrubTooltipLine.textContent = `약 ${targetLine.toLocaleString()}번째 줄 (${pct}%)`;
+    el.scrubTooltipLine.textContent = byte <= coveredByte
+      ? `약 ${estimateLineAtByte(byte).toLocaleString()}번째 줄 (${pct}%)`
+      : `≈ ${estimateLineAtByte(byte).toLocaleString()}번째 줄 (${pct}%, 인덱싱 전)`;
     el.scrubTooltipSnippet.textContent = '텍스트 미리보기 읽는 중...';
     positionScrubTooltip();
 
@@ -1272,9 +1745,13 @@ function scanWorkerMain(scope) {
     const seq = ++scrubPreviewSeq;
     scrubDebounceTimer = setTimeout(async () => {
       try {
-        const lines = await readLines(targetLine, 1);
+        const start = await alignToLineStart(byte);
+        const region = await readLinesFromByte(start, 1);
+        let exactLine = null;
+        if (start <= coveredByte) exactLine = await lineAtByte(start);
         if (seq !== scrubPreviewSeq || !isScrubbing) return;
-        const preview = (lines[0] || '').slice(0, 200).trim();
+        if (exactLine != null) el.scrubTooltipLine.textContent = `${exactLine.toLocaleString()}번째 줄 (${pct}%)`;
+        const preview = (region.lines[0] || '').slice(0, 200).trim();
         el.scrubTooltipSnippet.textContent = preview
           ? (preview.length > 90 ? preview.slice(0, 90) + '…' : preview)
           : '(빈 줄)';
@@ -1291,31 +1768,97 @@ function scanWorkerMain(scope) {
     clearTimeout(scrubDebounceTimer);
     scrubPreviewSeq++;
     el.scrubTooltip.classList.remove('visible');
-    highlightTargetLine = null;
-    jumpToLine(Number(el.scrubSlider.value));
+    const ratio = Number(el.scrubSlider.value) / SLIDER_MAX;
+    if (ratio >= 1) { goBottom(); return; }
+    openWindow({ byte: Math.floor(ratio * currentFile.size), align: true, focus: 'center', highlight: false });
   }
 
   el.scrubSlider.addEventListener('change', finishScrubbing);
   el.scrubSlider.addEventListener('pointerup', finishScrubbing);
 
-  // === Real-Time Streaming Search (Worker) + Virtual Result List ===
-  function ensureMatchCapacity(needed) {
-    if (needed <= matchLines.length) return;
-    let cap = Math.max(4096, matchLines.length);
-    while (cap < needed) cap *= 2;
-    cap = Math.min(cap, MAX_MATCHES);
-    const nl = new Uint32Array(cap);
-    nl.set(matchLines.subarray(0, matchCount));
-    const no = new Float64Array(cap);
-    no.set(matchOffsets.subarray(0, matchCount));
-    matchLines = nl;
-    matchOffsets = no;
+  // =====================================================================
+  // 검색: 백그라운드 Worker + 압축 저장소 + 가상 리스트
+  // =====================================================================
+  function resetStore() {
+    store.chunks = [];
+    store.starts = [];
+    store.count = 0;
+    store.total = 0;
+    store.bytes = 0;
+    store.complete = true;
+    store.decoded.clear();
+    currentMatchIdx = -1;
+    previewCache.clear();
+  }
+
+  function addStoreChunk(c) {
+    store.starts.push(store.count);
+    store.chunks.push(c);
+    store.count += c.count;
+    store.bytes += c.data.byteLength + 64;
+  }
+
+  // 청크 하나를 (줄, 바이트) 배열로 풀어서 캐시 (최근 2개만 유지)
+  function decodeChunk(ci) {
+    let d = store.decoded.get(ci);
+    if (d) return d;
+    const c = store.chunks[ci];
+    const lines = new Float64Array(c.count);
+    const bytes = new Float64Array(c.count);
+    lines[0] = c.firstLine;
+    bytes[0] = c.firstByte;
+    const data = c.data;
+    let p = 0;
+    for (let i = 1; i < c.count; i++) {
+      let v = 0;
+      let mul = 1;
+      let b;
+      do { b = data[p++]; v += (b & 127) * mul; mul *= 128; } while (b & 128);
+      lines[i] = lines[i - 1] + v;
+      v = 0;
+      mul = 1;
+      do { b = data[p++]; v += (b & 127) * mul; mul *= 128; } while (b & 128);
+      bytes[i] = bytes[i - 1] + v;
+    }
+    d = { lines, bytes };
+    if (store.decoded.size >= 2) store.decoded.delete(store.decoded.keys().next().value);
+    store.decoded.set(ci, d);
+    return d;
+  }
+
+  function chunkOfIndex(i) {
+    let lo = 0;
+    let hi = store.starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (store.starts[mid] <= i) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function getMatch(i) {
+    const ci = chunkOfIndex(i);
+    const d = decodeChunk(ci);
+    const k = i - store.starts[ci];
+    return { line: d.lines[k], byte: d.bytes[k] };
+  }
+
+  // byte 이상인 첫 매치 인덱스
+  function firstMatchAtOrAfterByte(byte) {
+    if (!store.count) return 0;
+    let lo = 0;
+    let hi = store.chunks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (store.chunks[mid].firstByte <= byte) lo = mid; else hi = mid - 1;
+    }
+    const d = decodeChunk(lo);
+    for (let k = 0; k < d.bytes.length; k++) if (d.bytes[k] >= byte) return store.starts[lo] + k;
+    return store.starts[lo] + d.bytes.length;
   }
 
   function cachePreview(idx, text) {
-    if (previewCache.size >= PREVIEW_CACHE_MAX) {
-      previewCache.delete(previewCache.keys().next().value);
-    }
+    if (previewCache.size >= PREVIEW_CACHE_MAX) previewCache.delete(previewCache.keys().next().value);
     previewCache.set(idx, text);
   }
 
@@ -1327,18 +1870,18 @@ function scanWorkerMain(scope) {
   }
 
   function createSearchItem(idx) {
-    const lineNo = matchLines[idx];
+    const m = getMatch(idx);
     const div = document.createElement('div');
-    div.className = 'search-item';
+    div.className = idx === currentMatchIdx ? 'search-item active' : 'search-item';
     div.style.top = (idx * SEARCH_ITEM_H) + 'px';
     const meta = document.createElement('div');
     meta.className = 'search-item-meta';
-    meta.textContent = `Line ${lineNo.toLocaleString()}`;
+    meta.textContent = `Line ${m.line.toLocaleString()}`;
     const preview = document.createElement('div');
     preview.className = 'search-item-preview';
     div.appendChild(meta);
     div.appendChild(preview);
-    div.onclick = () => jumpToLine(lineNo);
+    div.onclick = () => selectMatch(idx, false);
 
     const cached = previewCache.get(idx);
     if (cached !== undefined) {
@@ -1347,7 +1890,7 @@ function scanWorkerMain(scope) {
       preview.classList.add('loading');
       preview.textContent = '…';
       const seq = searchSeq;
-      readLineAtByte(matchOffsets[idx]).then((text) => {
+      readLineAtByte(m.byte).then((text) => {
         if (seq !== searchSeq) return;
         cachePreview(idx, text);
         if (div.isConnected) fillPreview(preview, text);
@@ -1359,11 +1902,11 @@ function scanWorkerMain(scope) {
   function renderSearchViewport(force) {
     if (!searchSpacer) return;
     const list = el.searchList;
-    searchSpacer.style.height = (matchCount * SEARCH_ITEM_H) + 'px';
+    searchSpacer.style.height = (store.count * SEARCH_ITEM_H) + 'px';
     const top = list.scrollTop;
     const h = list.clientHeight || 600;
     const first = Math.max(0, Math.floor(top / SEARCH_ITEM_H) - 5);
-    const last = Math.min(matchCount, Math.ceil((top + h) / SEARCH_ITEM_H) + 5);
+    const last = Math.min(store.count, Math.ceil((top + h) / SEARCH_ITEM_H) + 5);
     if (!force && first === searchRendered.first && last === searchRendered.last) return;
     searchRendered = { first, last };
     const frag = document.createDocumentFragment();
@@ -1383,7 +1926,47 @@ function scanWorkerMain(scope) {
 
   el.searchList.addEventListener('scroll', scheduleSearchRender);
 
+  function updateMatchPos() {
+    if (!store.count) { el.matchPos.textContent = ''; return; }
+    el.matchPos.textContent = currentMatchIdx >= 0
+      ? `${(currentMatchIdx + 1).toLocaleString()} / ${store.total.toLocaleString()}`
+      : `${store.total.toLocaleString()}건`;
+  }
+
+  function selectMatch(idx, scrollList) {
+    if (!store.count) return;
+    idx = Math.max(0, Math.min(store.count - 1, idx));
+    currentMatchIdx = idx;
+    const m = getMatch(idx);
+    if (scrollList) {
+      const list = el.searchList;
+      const y = idx * SEARCH_ITEM_H;
+      if (y < list.scrollTop || y + SEARCH_ITEM_H > list.scrollTop + list.clientHeight) {
+        list.scrollTop = Math.max(0, y - list.clientHeight / 2);
+      }
+    }
+    renderSearchViewport(true);
+    updateMatchPos();
+    // 저장된 바이트 오프셋 + 정확한 줄 번호로 바로 이동 (인덱스 불필요)
+    openWindow({ byte: m.byte, line: m.line, lineExact: true, focus: 'center', highlight: true });
+  }
+
+  function goMatch(dir) {
+    if (!store.count) return;
+    let idx;
+    if (currentMatchIdx >= 0) {
+      idx = currentMatchIdx + dir;
+    } else {
+      const i = firstMatchAtOrAfterByte(getVisibleByte());
+      idx = dir > 0 ? i : i - 1;
+    }
+    if (idx >= store.count) idx = 0;            // 끝에서 처음으로
+    if (idx < 0) idx = store.count - 1;
+    selectMatch(idx, true);
+  }
+
   function setSearchRunningUI(running) {
+    searchRunning = running;
     el.searchDot.classList.toggle('scanning', running);
     el.searchBtn.style.display = running ? 'none' : 'inline-flex';
     el.stopSearchBtn.style.display = running ? 'inline-flex' : 'none';
@@ -1395,19 +1978,23 @@ function scanWorkerMain(scope) {
     searchSeq++;
     setSearchRunningUI(false);
     if (!silent) {
-      el.searchSummary.textContent = `검색 중단 · ${matchCount.toLocaleString()}건 발견됨`;
+      el.searchSummary.textContent = `검색 중단 · ${store.total.toLocaleString()}건 발견됨`;
     }
+  }
+
+  function searchSummaryText(done) {
+    const head = done ? '검색 완료' : `검색 중 ${(searchProgress * 100).toFixed(1)}%`;
+    if (store.complete) return `${head} · 총 ${store.total.toLocaleString()}건`;
+    return `${head} · 총 ${store.total.toLocaleString()}건 (목록은 처음 ${store.count.toLocaleString()}건, 저장 한도 ${formatBytes(SEARCH_STORE_BUDGET)})`;
   }
 
   async function runStreamingSearch() {
     const query = el.searchInput.value;
     if (!currentFile || !query) return;
 
-    let pattern;
+    const plain = !el.regexCheck.checked;
+    const pattern = plain ? query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : query;
     try {
-      pattern = el.regexCheck.checked
-        ? query
-        : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       activeRegex = new RegExp(pattern, el.caseCheck.checked ? 'g' : 'gi');
     } catch (e) {
       alert('잘못된 정규식입니다: ' + e.message);
@@ -1417,11 +2004,8 @@ function scanWorkerMain(scope) {
     stopSearch(true);
     const mySeq = searchSeq;
     const file = currentFile;
-
-    matchLines = new Uint32Array(0);
-    matchOffsets = new Float64Array(0);
-    matchCount = 0;
-    previewCache.clear();
+    resetStore();
+    searchProgress = 0;
 
     el.searchPane.classList.add('open');
     el.searchList.textContent = '';
@@ -1431,114 +2015,241 @@ function scanWorkerMain(scope) {
     el.searchList.appendChild(searchSpacer);
     searchRendered = { first: -1, last: -1 };
     el.searchSummary.textContent = '검색 시작 중...';
+    updateMatchPos();
     setSearchRunningUI(true);
 
-    // 현재 보고 있는 버퍼에 하이라이트 반영
-    const visibleLine = getApproxVisibleLine();
-    await resetWindowAt(windowStartLine, windowLineCount || CHUNK_LINES * 2, visibleLine);
-
-    // 인덱싱과 동시에 파일 전체를 두 번 스캔하지 않도록 인덱싱 완료를 기다림
-    if (!indexComplete) {
-      el.searchSummary.textContent = '인덱싱 완료 후 검색을 시작합니다...';
-      await indexPromise;
-      if (mySeq !== searchSeq || file !== currentFile) return;
-    }
-
+    // 인덱싱을 기다리지 않고 바로 백그라운드 검색 시작
     let lastUi = 0;
     searchTask = runTask(
       {
-        type: 'search', file, pattern,
+        type: 'search', file, pattern, plain,
         flags: el.caseCheck.checked ? '' : 'i',
-        encoding, maxMatches: MAX_MATCHES, chunkBytes: READ_CHUNK_BYTES,
+        encoding, chunkBytes: READ_CHUNK_BYTES, depth: READ_DEPTH,
+        budget: SEARCH_STORE_BUDGET, matchChunk: MATCH_CHUNK,
       },
       (d) => {
         if (mySeq !== searchSeq) return;
-        if (d.type === 'matches') {
-          const n = d.lines.length;
-          if (n) {
-            ensureMatchCapacity(matchCount + n);
-            matchLines.set(d.lines, matchCount);
-            matchOffsets.set(d.offsets, matchCount);
-            matchCount += n;
-            scheduleSearchRender();
-          }
-          const now = performance.now();
-          if (now - lastUi > 60) {
-            const pct = ((d.bytes / file.size) * 100).toFixed(1);
-            el.searchSummary.textContent = `실시간 검색 (${pct}%) · ${matchCount.toLocaleString()}건 발견`;
-            lastUi = now;
-          }
-        } else if (d.type === 'done') {
+        if (d.type === 'error') {
           searchTask = null;
           setSearchRunningUI(false);
+          el.searchSummary.textContent = `검색 오류: ${d.message}`;
+          return;
+        }
+        for (let i = 0; i < d.chunks.length; i++) addStoreChunk(d.chunks[i]);
+        store.total = d.total;
+        store.complete = store.complete && (d.storing || store.count === store.total);
+        searchProgress = file.size ? d.bytes / file.size : 1;
+        if (d.chunks.length) scheduleSearchRender();
+
+        if (d.type === 'done') {
+          searchTask = null;
+          searchProgress = 1;
+          store.complete = store.count === store.total;
+          setSearchRunningUI(false);
           renderSearchViewport(true);
-          if (matchCount === 0) {
+          if (store.total === 0) {
             const empty = document.createElement('div');
             empty.className = 'search-empty';
             empty.textContent = '일치하는 결과가 없습니다.';
             searchSpacer.appendChild(empty);
           }
-          el.searchSummary.textContent = d.truncated
-            ? `결과 너무 많음 · 처음 ${matchCount.toLocaleString()}건까지만 표시 (검색어를 좁혀주세요)`
-            : `검색 완료 · 총 ${matchCount.toLocaleString()}건`;
-        } else if (d.type === 'error') {
-          searchTask = null;
-          setSearchRunningUI(false);
-          el.searchSummary.textContent = `검색 오류: ${d.message}`;
+          el.searchSummary.textContent = searchSummaryText(true);
+          updateMatchPos();
+        } else {
+          const now = performance.now();
+          if (now - lastUi > 100) {
+            el.searchSummary.textContent = searchSummaryText(false);
+            updateMatchPos();
+            lastUi = now;
+          }
         }
       }
     );
+
+    // 현재 보고 있는 화면에 하이라이트 반영
+    await rerenderKeepPosition();
   }
 
-  // === UI Sync Helpers ===
-  function getApproxVisibleLine() {
-    if (!blocks.length) return windowStartLine;
-    const top = el.viewerScroll.scrollTop;
+  // =====================================================================
+  // 실시간 메모리 표시
+  // =====================================================================
+  const memHistory = [];
+  let uaMemory = null;
+  let uaMemoryAt = 0;
+
+  function collectMemory() {
+    const pm = performance.memory;
+    let bufChars = 0;
+    let domLines = 0;
     for (let i = 0; i < blocks.length; i++) {
-      const b = blocks[i];
-      const bt = b.el.offsetTop;
-      const bh = b.el.offsetHeight;
-      if (top < bt + bh) {
-        const frac = bh > 0 ? Math.min(1, Math.max(0, (top - bt) / bh)) : 0;
-        return b.start + Math.min(b.lines.length - 1, Math.floor(frac * b.lines.length));
-      }
+      bufChars += blocks[i].chars;
+      if (blocks[i].hydrated) domLines += blocks[i].lines.length;
     }
-    const lastB = blocks[blocks.length - 1];
-    return lastB.start + lastB.lines.length - 1;
+    let decodedBytes = 0;
+    store.decoded.forEach(d => { decodedBytes += d.lines.byteLength + d.bytes.byteLength; });
+    let previewChars = 0;
+    previewCache.forEach(t => { previewChars += t.length; });
+    const indexWorkers = ranges.filter(r => r.task && r.task.running).length;
+    return {
+      jsUsed: pm ? pm.usedJSHeapSize : null,
+      jsTotal: pm ? pm.totalJSHeapSize : null,
+      jsLimit: pm ? pm.jsHeapSizeLimit : null,
+      bufLines: windowLineCount,
+      bufBytes: bufChars * 2,
+      domLines,
+      domEls: document.getElementsByTagName('*').length,
+      indexBytes: cpLine.byteLength + cpByte.byteLength,
+      cpCount,
+      searchBytes: store.bytes + decodedBytes,
+      searchCount: store.count,
+      previewCount: previewCache.size,
+      previewBytes: previewChars * 2,
+      indexWorkers,
+      searchWorker: searchTask && searchTask.running ? 1 : 0,
+    };
   }
 
+  function drawSpark() {
+    const c = el.memSpark;
+    const ctx = c.getContext('2d');
+    const w = c.width;
+    const h = c.height;
+    ctx.clearRect(0, 0, w, h);
+    if (memHistory.length < 2) return;
+    const max = Math.max(...memHistory) * 1.15 || 1;
+    ctx.strokeStyle = '#3b82f6';
+    ctx.fillStyle = 'rgba(59,130,246,0.15)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    memHistory.forEach((v, i) => {
+      const x = (i / 59) * w;
+      const y = h - (v / max) * (h - 2) - 1;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.lineTo(((memHistory.length - 1) / 59) * w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function renderMemory() {
+    const m = collectMemory();
+    const appBytes = m.bufBytes + m.indexBytes + m.searchBytes + m.previewBytes;
+    memHistory.push(m.jsUsed != null ? m.jsUsed : appBytes);
+    if (memHistory.length > 60) memHistory.shift();
+
+    const js = m.jsUsed != null ? `JS ${formatBytes(m.jsUsed)}` : 'JS 미지원';
+    el.memBadge.textContent = `🧠 ${js} · 버퍼 ${formatBytes(m.bufBytes)} · DOM ${m.domEls.toLocaleString()} · 검색 ${formatBytes(m.searchBytes)}`;
+
+    if (!el.memPanel.classList.contains('open')) return;
+    el.memJsNow.textContent = m.jsUsed != null ? formatBytes(m.jsUsed) : '';
+    const rows = [
+      ['JS 힙 (메인 스레드)', m.jsUsed != null ? `${formatBytes(m.jsUsed)} / ${formatBytes(m.jsTotal)} (한도 ${formatBytes(m.jsLimit)})` : '브라우저 미지원'],
+      ['텍스트 버퍼', `${m.bufLines.toLocaleString()}줄 · ≈${formatBytes(m.bufBytes)}`],
+      ['DOM', `요소 ${m.domEls.toLocaleString()}개 · 렌더된 줄 ${m.domLines.toLocaleString()}`],
+      ['줄 인덱스', `체크포인트 ${m.cpCount.toLocaleString()}개 · ${formatBytes(m.indexBytes)}`],
+      ['검색 결과 저장소', `${m.searchCount.toLocaleString()}건 · ${formatBytes(m.searchBytes)}`],
+      ['미리보기 캐시', `${m.previewCount}개 · ≈${formatBytes(m.previewBytes)}`],
+      ['Worker', `인덱싱 ${m.indexWorkers}개 · 검색 ${m.searchWorker}개 (각 읽기 버퍼 ${formatBytes(READ_CHUNK_BYTES)})`],
+    ];
+    if (uaMemory != null) rows.unshift(['페이지 전체 (UA 측정)', formatBytes(uaMemory)]);
+    el.memTable.innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${escapeHtml(v)}</td></tr>`).join('');
+    el.memNote.textContent = uaMemory != null
+      ? '그래프는 JS 힙 사용량(최근 60초)입니다.'
+      : '그래프는 JS 힙 사용량(최근 60초)입니다. 웹 페이지는 탭 전체(렌더러 프로세스) 메모리를 직접 읽을 수 없으므로, ' +
+        '정확한 탭 메모리는 Chrome 작업 관리자(Shift+Esc)에서 확인하세요. ' +
+        'Chrome은 --enable-precise-memory-info 플래그 없이 실행하면 JS 힙 값이 덜 정밀하게(구간 단위로) 갱신됩니다.';
+    drawSpark();
+  }
+
+  function tickMemory() {
+    if (document.hidden) return;
+    renderMemory();
+    // cross-origin isolated(로컬 서버 + COOP/COEP)일 때만 페이지 전체 메모리 측정 가능
+    if (window.crossOriginIsolated && performance.measureUserAgentSpecificMemory && Date.now() - uaMemoryAt > 10000) {
+      uaMemoryAt = Date.now();
+      performance.measureUserAgentSpecificMemory().then(r => { uaMemory = r.bytes; }).catch(() => {});
+    }
+  }
+
+  setInterval(tickMemory, 1000);
+  tickMemory();
+  el.memBadge.onclick = () => {
+    el.memPanel.classList.toggle('open');
+    renderMemory();
+  };
+
+  // =====================================================================
+  // UI Sync Helpers
+  // =====================================================================
   function updateWindowPill() {
-    if (!windowLineCount) return;
-    const endLine = windowStartLine + windowLineCount - 1;
+    if (!windowLineCount || !blocks.length) return;
+    const startLine = blocks[0].startLine;
+    const endLine = startLine + windowLineCount - 1;
     let domLines = 0;
     for (let i = 0; i < blocks.length; i++) if (blocks[i].hydrated) domLines += blocks[i].lines.length;
-    el.windowPill.textContent = `메모리 버퍼: ${windowStartLine.toLocaleString()} ~ ${endLine.toLocaleString()}줄 (${windowLineCount.toLocaleString()} / 최대 ${MAX_WINDOW_LINES.toLocaleString()}줄) · DOM ${domLines.toLocaleString()}줄`;
+    el.windowPill.textContent = `메모리 버퍼: ${fmtLine(startLine)} ~ ${fmtLine(endLine)}줄 (${windowLineCount.toLocaleString()} / 최대 ${MAX_WINDOW_LINES.toLocaleString()}줄) · DOM ${domLines.toLocaleString()}줄`;
   }
 
-  function updateFileMeta() {
+  function updateFileMeta(bytesDone) {
     if (!currentFile) return;
-    const lineInfo = indexComplete
-      ? `${totalLines.toLocaleString()}줄`
-      : `${totalLines.toLocaleString()}줄+ 스캔중`;
+    let lineInfo;
+    if (indexComplete) {
+      lineInfo = `${totalLines.toLocaleString()}줄`;
+    } else {
+      const pct = currentFile.size ? ((bytesDone || 0) / currentFile.size) * 100 : 0;
+      lineInfo = `인덱싱 ${pct.toFixed(0)}% · ≈${estimatedTotalLines().toLocaleString()}줄 (Worker ${ranges.length}개)`;
+    }
     el.fileMeta.innerHTML = `
       <span class="badge">${escapeHtml(currentFile.name)}</span>
       <span class="badge">${formatBytes(currentFile.size)}</span>
-      <span class="badge">${lineInfo}</span>
+      <span class="badge" id="lineInfoBadge">${lineInfo}</span>
     `;
   }
 
   function updateNavUI() {
-    const curLine = getApproxVisibleLine();
-    if (totalLines > 0) {
-      el.scrubSlider.max = totalLines;
-      if (!isScrubbing) {
-        el.scrubSlider.value = curLine;
-      }
-      if (indexComplete) {
-        const pct = ((curLine / totalLines) * 100).toFixed(1);
-        el.statusMsg.textContent = `현재 약 ${curLine.toLocaleString()} / ${totalLines.toLocaleString()}줄 (${pct}%)`;
-      }
-    }
+    if (!currentFile || !blocks.length) return;
+    const vb = getVisibleByte();
+    const ratio = currentFile.size ? vb / currentFile.size : 0;
+    if (!isScrubbing) el.scrubSlider.value = Math.round(ratio * SLIDER_MAX);
+    const cur = getApproxVisibleLine();
+    const total = indexComplete ? totalLines.toLocaleString() : '≈' + estimatedTotalLines().toLocaleString();
+    const tail = indexComplete && indexElapsedMs ? ` · 인덱싱 ${(indexElapsedMs / 1000).toFixed(1)}초` : '';
+    el.statusMsg.textContent = `현재 ${fmtLine(cur)} / ${total}줄 (${(ratio * 100).toFixed(1)}%)${tail}`;
+  }
+
+  // =====================================================================
+  // File Open
+  // =====================================================================
+  async function loadFile(file) {
+    if (!file) return;
+
+    stopIndexing();
+    stopSearch(true);
+    resetStore();
+    el.searchList.textContent = '';
+    searchSpacer = null;
+
+    currentFile = file;
+    highlightTargetLine = null;
+    activeRegex = null;
+
+    el.dropZone.classList.add('hidden');
+    el.searchPane.classList.remove('open');
+    el.windowPill.classList.add('visible');
+    // 인덱싱 중에도 모든 이동 기능 사용 가능
+    el.searchBtn.disabled = false;
+    el.topBtn.disabled = false;
+    el.bottomBtn.disabled = false;
+    el.scrubSlider.disabled = false;
+    el.lineJumpInput.disabled = false;
+    el.lineJumpBtn.disabled = false;
+
+    // 백그라운드 병렬 인덱싱 시작 → 그와 무관하게 첫 화면은 바로 표시
+    startIndexing(file);
+    updateFileMeta(0);
+    await goTop();
   }
 
   // === Event Bindings ===
@@ -1564,36 +2275,22 @@ function scanWorkerMain(scope) {
     }
   });
 
-  function rerenderAtVisibleLine() {
-    const focus = getApproxVisibleLine();
-    return resetWindowAt(windowStartLine, windowLineCount || CHUNK_LINES * 2, focus);
-  }
-
   el.encodingSelect.onchange = async () => {
     encoding = el.encodingSelect.value;
-    await rerenderAtVisibleLine();
+    if (currentFile) await rerenderKeepPosition();
   };
 
-  el.viewModeSelect.onchange = rerenderAtVisibleLine;
+  el.viewModeSelect.onchange = () => { if (currentFile) rerenderKeepPosition(); };
 
   el.wrapBtn.onclick = () => {
     wordWrap = !wordWrap;
     el.wrapBtn.textContent = `줄바꿈: ${wordWrap ? 'ON' : 'OFF'}`;
     // 비워둔 블록들의 높이가 바뀌므로 현재 위치에서 다시 그림
-    if (currentFile && !isGridMode()) rerenderAtVisibleLine();
+    if (currentFile && !isGridMode()) rerenderKeepPosition();
   };
 
-  el.topBtn.onclick = () => {
-    highlightTargetLine = null;
-    resetWindowAt(1, CHUNK_LINES * 2, null);
-  };
-
-  el.bottomBtn.onclick = async () => {
-    if (!indexComplete || totalLines <= 0) return;
-    highlightTargetLine = null;
-    const start = Math.max(1, totalLines - CHUNK_LINES * 2 + 1);
-    await resetWindowAt(start, CHUNK_LINES * 2, totalLines);
-  };
+  el.topBtn.onclick = () => goTop();
+  el.bottomBtn.onclick = () => goBottom();
 
   el.lineJumpBtn.onclick = () => jumpToLine(Number(el.lineJumpInput.value));
   el.lineJumpInput.onkeydown = (e) => {
@@ -1605,17 +2302,23 @@ function scanWorkerMain(scope) {
     if (e.key === 'Enter') runStreamingSearch();
   };
   el.stopSearchBtn.onclick = () => stopSearch(false);
+  el.prevMatchBtn.onclick = () => goMatch(-1);
+  el.nextMatchBtn.onclick = () => goMatch(1);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F3') {
+      e.preventDefault();
+      goMatch(e.shiftKey ? -1 : 1);
+    }
+  });
   el.closeSearchBtn.onclick = async () => {
     stopSearch(true);
     el.searchPane.classList.remove('open');
     el.searchList.textContent = '';
     searchSpacer = null;
-    matchLines = new Uint32Array(0);
-    matchOffsets = new Float64Array(0);
-    matchCount = 0;
-    previewCache.clear();
+    resetStore();
+    updateMatchPos();
     activeRegex = null;
-    await rerenderAtVisibleLine();
+    if (currentFile) await rerenderKeepPosition();
   };
 })();
 </script>
